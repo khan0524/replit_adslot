@@ -10,6 +10,7 @@ import Home from "@/pages/home";
 import RequestPage from "@/pages/request";
 import AdminRequestsPage from "@/pages/admin-requests";
 import AdminSlotsPage from "@/pages/admin-slots";
+import AdminPeoplePage from "@/pages/admin-people";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -19,6 +20,7 @@ function Router() {
       <Route path="/request" component={RequestPage} />
       <Route path="/admin/requests" component={AdminRequestsPage} />
       <Route path="/admin/slots" component={AdminSlotsPage} />
+      <Route path="/admin/people" component={AdminPeoplePage} />
       <Route component={NotFound} />
     </Switch>
   );

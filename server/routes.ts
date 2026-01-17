@@ -5,6 +5,8 @@ import {
   reservationRequestSchema,
   additionalSlotRequestSchema,
   insertPromoSlotSchema,
+  insertRequesterSchema,
+  insertManagerSchema,
 } from "@shared/schema";
 import { startOfMonth, endOfMonth, format, parseISO } from "date-fns";
 
@@ -76,7 +78,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: parsed.error.message });
       }
       
-      const { slotId, teamName, campaignName } = parsed.data;
+      const { slotId, teamName, campaignName, pid, category, outreachPackage, requesterId, managerId } = parsed.data;
       
       const slot = await storage.getSlotById(slotId);
       if (!slot) {
@@ -86,12 +88,27 @@ export async function registerRoutes(
       if (slot.status !== "available") {
         return res.status(400).json({ error: "Slot is not available" });
       }
+
+      // Fetch PID info if provided
+      let pidInfo = null;
+      if (pid) {
+        pidInfo = await storage.getPidInfo(pid);
+      }
       
       const updatedSlot = await storage.updateSlot(slotId, {
         status: "reserved",
         teamName,
         campaignName,
         reservedAt: new Date().toISOString(),
+        pid,
+        category,
+        outreachPackage,
+        requesterId,
+        managerId,
+        pricingPlan: pidInfo?.pricingPlan,
+        scheduledOpenDate: pidInfo?.scheduledOpenDate,
+        fundingStartDate: pidInfo?.fundingStartDate,
+        fundingEndDate: pidInfo?.fundingEndDate,
       });
       
       res.json(updatedSlot);
@@ -120,6 +137,15 @@ export async function registerRoutes(
         campaignName: undefined,
         reservedBy: undefined,
         reservedAt: undefined,
+        pid: undefined,
+        category: undefined,
+        pricingPlan: undefined,
+        outreachPackage: undefined,
+        requesterId: undefined,
+        managerId: undefined,
+        scheduledOpenDate: undefined,
+        fundingStartDate: undefined,
+        fundingEndDate: undefined,
       });
       
       res.json(updatedSlot);
@@ -239,6 +265,108 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error rejecting request:", error);
       res.status(500).json({ error: "Failed to reject request" });
+    }
+  });
+
+  // Requester management APIs
+  app.get("/api/requesters", async (req, res) => {
+    try {
+      const requesters = await storage.getRequesters();
+      res.json(requesters);
+    } catch (error) {
+      console.error("Error fetching requesters:", error);
+      res.status(500).json({ error: "Failed to fetch requesters" });
+    }
+  });
+
+  app.post("/api/requesters", async (req, res) => {
+    try {
+      const parsed = insertRequesterSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+      
+      const requester = await storage.createRequester(parsed.data);
+      res.status(201).json(requester);
+    } catch (error) {
+      console.error("Error creating requester:", error);
+      res.status(500).json({ error: "Failed to create requester" });
+    }
+  });
+
+  app.delete("/api/requesters/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const deleted = await storage.deleteRequester(id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Requester not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting requester:", error);
+      res.status(500).json({ error: "Failed to delete requester" });
+    }
+  });
+
+  // Manager management APIs
+  app.get("/api/managers", async (req, res) => {
+    try {
+      const managers = await storage.getManagers();
+      res.json(managers);
+    } catch (error) {
+      console.error("Error fetching managers:", error);
+      res.status(500).json({ error: "Failed to fetch managers" });
+    }
+  });
+
+  app.post("/api/managers", async (req, res) => {
+    try {
+      const parsed = insertManagerSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+      
+      const manager = await storage.createManager(parsed.data);
+      res.status(201).json(manager);
+    } catch (error) {
+      console.error("Error creating manager:", error);
+      res.status(500).json({ error: "Failed to create manager" });
+    }
+  });
+
+  app.delete("/api/managers/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const deleted = await storage.deleteManager(id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Manager not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting manager:", error);
+      res.status(500).json({ error: "Failed to delete manager" });
+    }
+  });
+
+  // PID lookup API (placeholder for external API integration)
+  app.get("/api/pid/:pid", async (req, res) => {
+    try {
+      const { pid } = req.params;
+      const pidInfo = await storage.getPidInfo(pid);
+      
+      if (!pidInfo) {
+        // Return placeholder response indicating API not connected
+        return res.json({
+          pid,
+          connected: false,
+          message: "외부 API 연동 전입니다. API 엔드포인트 설정 후 자동 조회됩니다.",
+        });
+      }
+      
+      res.json({ ...pidInfo, connected: true });
+    } catch (error) {
+      console.error("Error fetching PID info:", error);
+      res.status(500).json({ error: "Failed to fetch PID info" });
     }
   });
 

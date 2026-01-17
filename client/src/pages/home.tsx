@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, addMonths, subMonths, getDay } from "date-fns";
 import { ko } from "date-fns/locale";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Search, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,10 +11,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import type { PromoSlot, SlotType } from "@shared/schema";
-import { slotTypeLabels, slotTypes } from "@shared/schema";
+import type { PromoSlot, SlotType, Category, OutreachPackage, Requester, Manager } from "@shared/schema";
+import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages } from "@shared/schema";
 
 const slotTypeColors: Record<SlotType, string> = {
   weekly_main_promo: "bg-blue-500 dark:bg-blue-600",
@@ -26,6 +28,16 @@ const slotTypeColors: Record<SlotType, string> = {
   sns_twitter: "bg-sky-500 dark:bg-sky-600",
 };
 
+interface PidInfoResponse {
+  pid: string;
+  connected: boolean;
+  message?: string;
+  pricingPlan?: string;
+  scheduledOpenDate?: string;
+  fundingStartDate?: string;
+  fundingEndDate?: string;
+}
+
 export default function Home() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -33,6 +45,13 @@ export default function Home() {
   const [reservationDialogOpen, setReservationDialogOpen] = useState(false);
   const [teamName, setTeamName] = useState("");
   const [campaignName, setCampaignName] = useState("");
+  const [pid, setPid] = useState("");
+  const [category, setCategory] = useState<Category | "">("");
+  const [outreachPackage, setOutreachPackage] = useState<OutreachPackage | "">("");
+  const [requesterId, setRequesterId] = useState("");
+  const [managerId, setManagerId] = useState("");
+  const [pidInfo, setPidInfo] = useState<PidInfoResponse | null>(null);
+  const [pidLoading, setPidLoading] = useState(false);
   const [filterType, setFilterType] = useState<SlotType | "all">("all");
   const { toast } = useToast();
 
@@ -46,18 +65,32 @@ export default function Home() {
     queryKey: [`/api/slots?startDate=${startDateStr}&endDate=${endDateStr}`],
   });
 
+  const { data: requesters } = useQuery<Requester[]>({
+    queryKey: ["/api/requesters"],
+  });
+
+  const { data: managers } = useQuery<Manager[]>({
+    queryKey: ["/api/managers"],
+  });
+
   const reserveMutation = useMutation({
-    mutationFn: async (data: { slotId: string; teamName: string; campaignName: string }) => {
+    mutationFn: async (data: {
+      slotId: string;
+      teamName: string;
+      campaignName: string;
+      pid?: string;
+      category?: Category;
+      outreachPackage?: OutreachPackage;
+      requesterId?: string;
+      managerId?: string;
+    }) => {
       return apiRequest("POST", "/api/slots/reserve", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ predicate: (query) => 
         typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/api/slots')
       });
-      setReservationDialogOpen(false);
-      setSelectedSlot(null);
-      setTeamName("");
-      setCampaignName("");
+      resetReservationForm();
       toast({
         title: "예약 완료",
         description: "슬롯이 성공적으로 예약되었습니다.",
@@ -95,6 +128,19 @@ export default function Home() {
     },
   });
 
+  const resetReservationForm = () => {
+    setReservationDialogOpen(false);
+    setSelectedSlot(null);
+    setTeamName("");
+    setCampaignName("");
+    setPid("");
+    setCategory("");
+    setOutreachPackage("");
+    setRequesterId("");
+    setManagerId("");
+    setPidInfo(null);
+  };
+
   const days = useMemo(() => {
     const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
     const startPadding = getDay(monthStart);
@@ -112,12 +158,35 @@ export default function Home() {
     });
   };
 
+  const handlePidLookup = async () => {
+    if (!pid.trim()) return;
+    setPidLoading(true);
+    try {
+      const res = await fetch(`/api/pid/${pid.trim()}`);
+      const data = await res.json();
+      setPidInfo(data);
+    } catch (error) {
+      toast({
+        title: "PID 조회 실패",
+        description: "PID 정보를 가져오는데 실패했습니다.",
+        variant: "destructive",
+      });
+    } finally {
+      setPidLoading(false);
+    }
+  };
+
   const handleReserve = () => {
     if (!selectedSlot || !teamName || !campaignName) return;
     reserveMutation.mutate({
       slotId: selectedSlot.id,
       teamName,
       campaignName,
+      pid: pid || undefined,
+      category: category || undefined,
+      outreachPackage: outreachPackage || undefined,
+      requesterId: requesterId || undefined,
+      managerId: managerId || undefined,
     });
   };
 
@@ -330,6 +399,7 @@ export default function Home() {
                           <div className="text-sm text-muted-foreground">
                             <p>팀: {slot.teamName}</p>
                             <p>캠페인: {slot.campaignName}</p>
+                            {slot.category && <p>카테고리: {categoryLabels[slot.category]}</p>}
                           </div>
                         </CardContent>
                       )}
@@ -342,8 +412,11 @@ export default function Home() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={reservationDialogOpen} onOpenChange={setReservationDialogOpen}>
-        <DialogContent>
+      <Dialog open={reservationDialogOpen} onOpenChange={(open) => {
+        if (!open) resetReservationForm();
+        else setReservationDialogOpen(open);
+      }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>슬롯 예약</DialogTitle>
             <DialogDescription>
@@ -357,31 +430,138 @@ export default function Home() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="teamName">팀명</Label>
-              <Input
-                id="teamName"
-                placeholder="예: 콘텐츠팀"
-                value={teamName}
-                onChange={(e) => setTeamName(e.target.value)}
-                data-testid="input-team-name"
-              />
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="teamName">팀명 *</Label>
+                <Input
+                  id="teamName"
+                  placeholder="예: 콘텐츠팀"
+                  value={teamName}
+                  onChange={(e) => setTeamName(e.target.value)}
+                  data-testid="input-team-name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="campaignName">캠페인명 *</Label>
+                <Input
+                  id="campaignName"
+                  placeholder="예: 신년 이벤트"
+                  value={campaignName}
+                  onChange={(e) => setCampaignName(e.target.value)}
+                  data-testid="input-campaign-name"
+                />
+              </div>
             </div>
+
             <div className="space-y-2">
-              <Label htmlFor="campaignName">캠페인명</Label>
-              <Input
-                id="campaignName"
-                placeholder="예: 신년 이벤트"
-                value={campaignName}
-                onChange={(e) => setCampaignName(e.target.value)}
-                data-testid="input-campaign-name"
-              />
+              <Label htmlFor="pid">PID (프로젝트 ID)</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="pid"
+                  placeholder="PID 입력"
+                  value={pid}
+                  onChange={(e) => setPid(e.target.value)}
+                  data-testid="input-pid"
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={handlePidLookup}
+                  disabled={pidLoading || !pid.trim()}
+                  data-testid="button-lookup-pid"
+                >
+                  <Search className="h-4 w-4" />
+                </Button>
+              </div>
+              {pidInfo && (
+                <Alert className="mt-2">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>
+                    {pidInfo.connected ? (
+                      <div className="space-y-1 text-sm">
+                        <p>요금제: {pidInfo.pricingPlan || "-"}</p>
+                        <p>공개예정일: {pidInfo.scheduledOpenDate || "-"}</p>
+                        <p>펀딩시작일: {pidInfo.fundingStartDate || "-"}</p>
+                        <p>펀딩종료일: {pidInfo.fundingEndDate || "-"}</p>
+                      </div>
+                    ) : (
+                      pidInfo.message
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>카테고리</Label>
+                <Select value={category} onValueChange={(v) => setCategory(v as Category)}>
+                  <SelectTrigger data-testid="select-category">
+                    <SelectValue placeholder="카테고리 선택" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {categoryLabels[cat]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>아웃리치 패키지</Label>
+                <Select value={outreachPackage} onValueChange={(v) => setOutreachPackage(v as OutreachPackage)}>
+                  <SelectTrigger data-testid="select-outreach">
+                    <SelectValue placeholder="패키지 선택" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {outreachPackages.map((pkg) => (
+                      <SelectItem key={pkg} value={pkg}>
+                        {pkg}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>요청자</Label>
+                <Select value={requesterId} onValueChange={setRequesterId}>
+                  <SelectTrigger data-testid="select-requester">
+                    <SelectValue placeholder="요청자 선택" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {requesters?.map((req) => (
+                      <SelectItem key={req.id} value={req.id}>
+                        {req.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>담당자 (마케터)</Label>
+                <Select value={managerId} onValueChange={setManagerId}>
+                  <SelectTrigger data-testid="select-manager">
+                    <SelectValue placeholder="담당자 선택" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {managers?.map((mgr) => (
+                      <SelectItem key={mgr.id} value={mgr.id}>
+                        {mgr.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setReservationDialogOpen(false)}
+              onClick={resetReservationForm}
               data-testid="button-cancel-reservation"
             >
               취소
@@ -425,6 +605,30 @@ export default function Home() {
                       <Label className="text-muted-foreground">캠페인</Label>
                       <p className="font-medium">{selectedSlot.campaignName}</p>
                     </div>
+                    {selectedSlot.category && (
+                      <div>
+                        <Label className="text-muted-foreground">카테고리</Label>
+                        <p className="font-medium">{categoryLabels[selectedSlot.category]}</p>
+                      </div>
+                    )}
+                    {selectedSlot.outreachPackage && (
+                      <div>
+                        <Label className="text-muted-foreground">아웃리치 패키지</Label>
+                        <p className="font-medium">{selectedSlot.outreachPackage}</p>
+                      </div>
+                    )}
+                    {selectedSlot.pid && (
+                      <div>
+                        <Label className="text-muted-foreground">PID</Label>
+                        <p className="font-medium">{selectedSlot.pid}</p>
+                      </div>
+                    )}
+                    {selectedSlot.pricingPlan && (
+                      <div>
+                        <Label className="text-muted-foreground">요금제</Label>
+                        <p className="font-medium">{selectedSlot.pricingPlan}</p>
+                      </div>
+                    )}
                   </>
                 )}
               </div>

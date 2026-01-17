@@ -5,6 +5,11 @@ import {
   type AdditionalSlotRequest,
   type InsertAdditionalSlotRequest,
   type SlotType,
+  type Requester,
+  type InsertRequester,
+  type Manager,
+  type InsertManager,
+  type PidInfo,
   getSlotPolicy,
 } from "@shared/schema";
 import {
@@ -30,15 +35,50 @@ export interface IStorage {
   getAdditionalRequestById(id: string): Promise<AdditionalSlotRequest | undefined>;
   createAdditionalRequest(request: InsertAdditionalSlotRequest): Promise<AdditionalSlotRequest>;
   updateAdditionalRequest(id: string, updates: Partial<AdditionalSlotRequest>): Promise<AdditionalSlotRequest | undefined>;
+
+  // Requester management
+  getRequesters(): Promise<Requester[]>;
+  getRequesterById(id: string): Promise<Requester | undefined>;
+  createRequester(requester: InsertRequester): Promise<Requester>;
+  updateRequester(id: string, updates: Partial<Requester>): Promise<Requester | undefined>;
+  deleteRequester(id: string): Promise<boolean>;
+
+  // Manager management
+  getManagers(): Promise<Manager[]>;
+  getManagerById(id: string): Promise<Manager | undefined>;
+  createManager(manager: InsertManager): Promise<Manager>;
+  updateManager(id: string, updates: Partial<Manager>): Promise<Manager | undefined>;
+  deleteManager(id: string): Promise<boolean>;
+
+  // PID lookup (placeholder for external API)
+  getPidInfo(pid: string): Promise<PidInfo | null>;
 }
 
 export class MemStorage implements IStorage {
   private slots: Map<string, PromoSlot>;
   private additionalRequests: Map<string, AdditionalSlotRequest>;
+  private requesters: Map<string, Requester>;
+  private managers: Map<string, Manager>;
 
   constructor() {
     this.slots = new Map();
     this.additionalRequests = new Map();
+    this.requesters = new Map();
+    this.managers = new Map();
+    
+    // Initialize default requesters
+    const defaultRequesters = ["한진주", "신장훈", "이도경", "임경은", "박수은"];
+    defaultRequesters.forEach(name => {
+      const id = randomUUID();
+      this.requesters.set(id, { id, name, active: true });
+    });
+
+    // Initialize default managers
+    const defaultManagers = ["정현중", "정지혜"];
+    defaultManagers.forEach(name => {
+      const id = randomUUID();
+      this.managers.set(id, { id, name, active: true });
+    });
   }
 
   async getSlots(startDate: string, endDate: string): Promise<PromoSlot[]> {
@@ -65,6 +105,15 @@ export class MemStorage implements IStorage {
       reservedAt: insertSlot.reservedAt,
       campaignName: insertSlot.campaignName,
       teamName: insertSlot.teamName,
+      pid: insertSlot.pid,
+      category: insertSlot.category,
+      pricingPlan: insertSlot.pricingPlan,
+      outreachPackage: insertSlot.outreachPackage,
+      requesterId: insertSlot.requesterId,
+      managerId: insertSlot.managerId,
+      scheduledOpenDate: insertSlot.scheduledOpenDate,
+      fundingStartDate: insertSlot.fundingStartDate,
+      fundingEndDate: insertSlot.fundingEndDate,
     };
     this.slots.set(id, slot);
     return slot;
@@ -151,12 +200,18 @@ export class MemStorage implements IStorage {
       id,
       slotType: insertRequest.slotType,
       requestedDate: insertRequest.requestedDate,
+      desiredDate: insertRequest.desiredDate,
       requestedBy: insertRequest.requestedBy,
       teamName: insertRequest.teamName,
       campaignName: insertRequest.campaignName,
       reason: insertRequest.reason,
       status: "pending",
       createdAt: new Date().toISOString(),
+      pid: insertRequest.pid,
+      category: insertRequest.category,
+      outreachPackage: insertRequest.outreachPackage,
+      requesterId: insertRequest.requesterId,
+      managerId: insertRequest.managerId,
     };
     this.additionalRequests.set(id, request);
     return request;
@@ -172,6 +227,98 @@ export class MemStorage implements IStorage {
     const updatedRequest = { ...request, ...updates };
     this.additionalRequests.set(id, updatedRequest);
     return updatedRequest;
+  }
+
+  // Requester management
+  async getRequesters(): Promise<Requester[]> {
+    return Array.from(this.requesters.values()).filter(r => r.active);
+  }
+
+  async getRequesterById(id: string): Promise<Requester | undefined> {
+    return this.requesters.get(id);
+  }
+
+  async createRequester(insertRequester: InsertRequester): Promise<Requester> {
+    const id = randomUUID();
+    const requester: Requester = {
+      id,
+      name: insertRequester.name,
+      active: true,
+    };
+    this.requesters.set(id, requester);
+    return requester;
+  }
+
+  async updateRequester(id: string, updates: Partial<Requester>): Promise<Requester | undefined> {
+    const requester = this.requesters.get(id);
+    if (!requester) return undefined;
+    
+    const updatedRequester = { ...requester, ...updates };
+    this.requesters.set(id, updatedRequester);
+    return updatedRequester;
+  }
+
+  async deleteRequester(id: string): Promise<boolean> {
+    const requester = this.requesters.get(id);
+    if (!requester) return false;
+    requester.active = false;
+    this.requesters.set(id, requester);
+    return true;
+  }
+
+  // Manager management
+  async getManagers(): Promise<Manager[]> {
+    return Array.from(this.managers.values()).filter(m => m.active);
+  }
+
+  async getManagerById(id: string): Promise<Manager | undefined> {
+    return this.managers.get(id);
+  }
+
+  async createManager(insertManager: InsertManager): Promise<Manager> {
+    const id = randomUUID();
+    const manager: Manager = {
+      id,
+      name: insertManager.name,
+      active: true,
+    };
+    this.managers.set(id, manager);
+    return manager;
+  }
+
+  async updateManager(id: string, updates: Partial<Manager>): Promise<Manager | undefined> {
+    const manager = this.managers.get(id);
+    if (!manager) return undefined;
+    
+    const updatedManager = { ...manager, ...updates };
+    this.managers.set(id, updatedManager);
+    return updatedManager;
+  }
+
+  async deleteManager(id: string): Promise<boolean> {
+    const manager = this.managers.get(id);
+    if (!manager) return false;
+    manager.active = false;
+    this.managers.set(id, manager);
+    return true;
+  }
+
+  // PID lookup - placeholder for external API integration
+  async getPidInfo(pid: string): Promise<PidInfo | null> {
+    // TODO: Integrate with external API
+    // This is a placeholder that returns mock data
+    // When the actual API endpoint is available, replace this with a fetch call
+    
+    // For now, return null to indicate API is not connected
+    // When connected, this will return:
+    // {
+    //   pid,
+    //   pricingPlan: "START" | "RUN" | "BOOST" | "MOU",
+    //   scheduledOpenDate: "YYYY-MM-DD",
+    //   fundingStartDate: "YYYY-MM-DD",
+    //   fundingEndDate: "YYYY-MM-DD",
+    // }
+    return null;
   }
 }
 
