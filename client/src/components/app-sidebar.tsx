@@ -1,4 +1,4 @@
-import { CalendarDays, Plus, ClipboardList, Settings, Users } from "lucide-react";
+import { CalendarDays, Plus, ClipboardList, Settings, Users, Sparkles } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -18,6 +18,11 @@ const teamMenuItems = [
     title: "예약 캘린더",
     url: "/",
     icon: CalendarDays,
+  },
+  {
+    title: "스마트 예약",
+    url: "/smart-booking",
+    icon: Sparkles,
   },
   {
     title: "추가구좌 신청",

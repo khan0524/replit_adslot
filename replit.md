@@ -11,6 +11,31 @@
 - 추가구좌 신청 및 관리
 - 마케팅팀 관리자 기능 (슬롯 생성, 추가구좌 승인/거절)
 - 인원 관리 (요청자, 담당자 CRUD)
+- 스마트 예약 (Smart Booking) - 프로젝트 일정 기반 자동 슬롯 추천
+
+## Smart Booking (스마트 예약)
+프로젝트 일정을 입력하면 최적의 홍보구좌를 자동으로 추천하는 3단계 마법사 형태의 예약 시스템입니다.
+
+### Workflow
+1. **Step 1**: 프로젝트 일정 입력 (공개예정 시작일*, 본펀딩 시작일*, 펀딩 종료일)
+2. **Step 2**: 자동 추천 슬롯 확인 및 선택
+3. **Step 3**: 예약 정보 입력 후 일괄 예약
+
+### Auto-Recommendation Logic
+- **공개예정 리스트**: 공개예정 기간 중 월/수/금에 추천
+- **주만프**: 본펀딩 시작일에 가장 가까운 월/금에 추천
+- **앱푸시**: 공개예정 또는 본펀딩 기간 중 1회 추천
+
+### Validation Rules
+- 본펀딩 시작일 >= 공개예정 시작일
+- 펀딩 종료일 >= 본펀딩 시작일
+- 펀딩 종료일은 선택사항 (미입력시 본펀딩 시작일 + 30일 사용)
+
+### Conflict Warning
+- 동일 카테고리 프로젝트가 같은 슬롯에 이미 예약된 경우 "협의 필요" 경고 표시
+
+### Thursday Deadline
+- 목요일까지 다음주 이후 홍보 예약 필요 (안내 표시)
 
 ## Slot Types & Policies
 | 구좌 유형 | 정책 |
@@ -61,6 +86,7 @@
 │   ├── pages/            # Page components
 │   │   ├── home.tsx      # Main calendar view
 │   │   ├── request.tsx   # Additional slot request
+│   │   ├── smart-booking.tsx  # Smart booking wizard
 │   │   ├── admin-slots.tsx    # Admin slot management
 │   │   ├── admin-requests.tsx # Admin request approval
 │   │   └── admin-people.tsx   # Requester/Manager management
