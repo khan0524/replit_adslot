@@ -1,16 +1,246 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import {
+  reservationRequestSchema,
+  additionalSlotRequestSchema,
+  insertPromoSlotSchema,
+} from "@shared/schema";
+import { startOfMonth, endOfMonth, format, parseISO } from "date-fns";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  
+  app.get("/api/slots", async (req, res) => {
+    try {
+      const { startDate, endDate } = req.query;
+      
+      let start: string;
+      let end: string;
+      
+      if (startDate && endDate) {
+        start = startDate as string;
+        end = endDate as string;
+      } else {
+        const now = new Date();
+        const monthStart = startOfMonth(now);
+        const monthEnd = endOfMonth(now);
+        start = format(monthStart, "yyyy-MM-dd");
+        end = format(monthEnd, "yyyy-MM-dd");
+      }
+      
+      const slots = await storage.getSlots(start, end);
+      res.json(slots);
+    } catch (error) {
+      console.error("Error fetching slots:", error);
+      res.status(500).json({ error: "Failed to fetch slots" });
+    }
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.post("/api/slots", async (req, res) => {
+    try {
+      const parsed = insertPromoSlotSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+      
+      const slot = await storage.createSlot(parsed.data);
+      res.status(201).json(slot);
+    } catch (error) {
+      console.error("Error creating slot:", error);
+      res.status(500).json({ error: "Failed to create slot" });
+    }
+  });
+
+  app.post("/api/slots/generate", async (req, res) => {
+    try {
+      const { month } = req.query;
+      if (!month || typeof month !== "string") {
+        return res.status(400).json({ error: "Month parameter required (YYYY-MM)" });
+      }
+      
+      const slots = await storage.generateSlotsForMonth(month);
+      res.status(201).json({ created: slots.length, slots });
+    } catch (error) {
+      console.error("Error generating slots:", error);
+      res.status(500).json({ error: "Failed to generate slots" });
+    }
+  });
+
+  app.post("/api/slots/reserve", async (req, res) => {
+    try {
+      const parsed = reservationRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+      
+      const { slotId, teamName, campaignName } = parsed.data;
+      
+      const slot = await storage.getSlotById(slotId);
+      if (!slot) {
+        return res.status(404).json({ error: "Slot not found" });
+      }
+      
+      if (slot.status !== "available") {
+        return res.status(400).json({ error: "Slot is not available" });
+      }
+      
+      const updatedSlot = await storage.updateSlot(slotId, {
+        status: "reserved",
+        teamName,
+        campaignName,
+        reservedAt: new Date().toISOString(),
+      });
+      
+      res.json(updatedSlot);
+    } catch (error) {
+      console.error("Error reserving slot:", error);
+      res.status(500).json({ error: "Failed to reserve slot" });
+    }
+  });
+
+  app.post("/api/slots/:id/cancel", async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      const slot = await storage.getSlotById(id);
+      if (!slot) {
+        return res.status(404).json({ error: "Slot not found" });
+      }
+      
+      if (slot.status !== "reserved") {
+        return res.status(400).json({ error: "Slot is not reserved" });
+      }
+      
+      const updatedSlot = await storage.updateSlot(id, {
+        status: "available",
+        teamName: undefined,
+        campaignName: undefined,
+        reservedBy: undefined,
+        reservedAt: undefined,
+      });
+      
+      res.json(updatedSlot);
+    } catch (error) {
+      console.error("Error canceling reservation:", error);
+      res.status(500).json({ error: "Failed to cancel reservation" });
+    }
+  });
+
+  app.delete("/api/slots/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      const slot = await storage.getSlotById(id);
+      if (!slot) {
+        return res.status(404).json({ error: "Slot not found" });
+      }
+      
+      if (slot.status === "reserved") {
+        return res.status(400).json({ error: "Cannot delete reserved slot" });
+      }
+      
+      await storage.deleteSlot(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting slot:", error);
+      res.status(500).json({ error: "Failed to delete slot" });
+    }
+  });
+
+  app.get("/api/additional-requests", async (req, res) => {
+    try {
+      const requests = await storage.getAdditionalRequests();
+      res.json(requests);
+    } catch (error) {
+      console.error("Error fetching additional requests:", error);
+      res.status(500).json({ error: "Failed to fetch requests" });
+    }
+  });
+
+  app.get("/api/additional-requests/all", async (req, res) => {
+    try {
+      const requests = await storage.getAllAdditionalRequests();
+      res.json(requests);
+    } catch (error) {
+      console.error("Error fetching all additional requests:", error);
+      res.status(500).json({ error: "Failed to fetch requests" });
+    }
+  });
+
+  app.post("/api/additional-requests", async (req, res) => {
+    try {
+      const parsed = additionalSlotRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+      
+      const request = await storage.createAdditionalRequest(parsed.data);
+      res.status(201).json(request);
+    } catch (error) {
+      console.error("Error creating additional request:", error);
+      res.status(500).json({ error: "Failed to create request" });
+    }
+  });
+
+  app.post("/api/additional-requests/:id/approve", async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      const request = await storage.getAdditionalRequestById(id);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      
+      if (request.status !== "pending") {
+        return res.status(400).json({ error: "Request already processed" });
+      }
+      
+      await storage.updateAdditionalRequest(id, { status: "approved" });
+      
+      const existingSlots = await storage.getSlots(request.requestedDate, request.requestedDate);
+      const sameTypeSlots = existingSlots.filter((s) => s.slotType === request.slotType);
+      const maxSlotNumber = sameTypeSlots.length > 0 
+        ? Math.max(...sameTypeSlots.map((s) => s.slotNumber)) 
+        : 0;
+      
+      const newSlot = await storage.createSlot({
+        slotType: request.slotType,
+        date: request.requestedDate,
+        slotNumber: maxSlotNumber + 1,
+        isAdditional: true,
+        status: "available",
+      });
+      
+      res.json({ request: await storage.getAdditionalRequestById(id), slot: newSlot });
+    } catch (error) {
+      console.error("Error approving request:", error);
+      res.status(500).json({ error: "Failed to approve request" });
+    }
+  });
+
+  app.post("/api/additional-requests/:id/reject", async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      const request = await storage.getAdditionalRequestById(id);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      
+      if (request.status !== "pending") {
+        return res.status(400).json({ error: "Request already processed" });
+      }
+      
+      const updatedRequest = await storage.updateAdditionalRequest(id, { status: "rejected" });
+      res.json(updatedRequest);
+    } catch (error) {
+      console.error("Error rejecting request:", error);
+      res.status(500).json({ error: "Failed to reject request" });
+    }
+  });
 
   return httpServer;
 }
