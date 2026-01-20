@@ -12,6 +12,7 @@
 - 마케팅팀 관리자 기능 (슬롯 생성, 추가구좌 승인/거절)
 - 인원 관리 (요청자, 담당자 CRUD)
 - 스마트 예약 (Smart Booking) - 프로젝트 일정 기반 자동 슬롯 추천
+- 프로젝트 검색 - 프로젝트별 예약 조회/수정/복사
 
 ## Smart Booking (스마트 예약)
 프로젝트 일정을 입력하면 최적의 홍보구좌를 자동으로 추천하는 3단계 마법사 형태의 예약 시스템입니다.
@@ -51,6 +52,18 @@
 
 ### Thursday Deadline
 - 목요일까지 다음주 이후 홍보 예약 필요 (안내 표시)
+
+## Project Search (프로젝트 검색)
+프로젝트 이름으로 예약된 구좌와 신청 내역을 조회하고 관리하는 기능입니다.
+
+### Features
+- 프로젝트 이름으로 검색
+- 예약된 슬롯 목록 조회 (슬롯 타입, 날짜, 카테고리 표시)
+- 추가구좌 신청 내역 조회 (상태: 대기중/승인/거절)
+- 예약 수정 (슬롯 타입 변경, 날짜 변경)
+- 예약 취소
+- 대기중인 추가구좌 신청 취소
+- 클립보드 복사 (예약 정보 텍스트로 복사)
 
 ## Slot Types & Policies
 | 구좌 유형 | 정책 |
@@ -102,6 +115,7 @@
 │   │   ├── home.tsx      # Main calendar view
 │   │   ├── request.tsx   # Additional slot request
 │   │   ├── smart-booking.tsx  # Smart booking wizard
+│   │   ├── project-search.tsx # Project search and management
 │   │   ├── admin-slots.tsx    # Admin slot management
 │   │   ├── admin-requests.tsx # Admin request approval
 │   │   └── admin-people.tsx   # Requester/Manager management
@@ -120,6 +134,7 @@
 - `POST /api/slots/generate` - Generate default slots for month
 - `POST /api/slots/reserve` - Reserve a slot
 - `POST /api/slots/:id/cancel` - Cancel reservation
+- `PATCH /api/slots/:id` - Update slot (type, date)
 - `DELETE /api/slots/:id` - Delete slot
 
 ### Additional Requests
@@ -127,6 +142,7 @@
 - `POST /api/additional-requests` - Create additional slot request
 - `POST /api/additional-requests/:id/approve` - Approve request
 - `POST /api/additional-requests/:id/reject` - Reject request
+- `DELETE /api/additional-requests/:id` - Cancel pending request
 
 ### Personnel Management
 - `GET /api/requesters` - List active requesters
