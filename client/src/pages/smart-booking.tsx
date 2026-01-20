@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, addDays, isMonday, isFriday, isWednesday, isSunday, getDay, startOfWeek, endOfWeek, addWeeks, isBefore, isAfter, isSameDay, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
-import { CalendarIcon, Sparkles, AlertTriangle, CheckCircle, Clock, ChevronRight, Search, Plus, Trash2 } from "lucide-react";
+import { CalendarIcon, Sparkles, AlertTriangle, CheckCircle, Clock, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -43,16 +43,6 @@ interface EditableRecommendation {
   isDeleted: boolean;
 }
 
-interface PidInfoResponse {
-  pid: string;
-  connected: boolean;
-  message?: string;
-  pricingPlan?: string;
-  scheduledOpenDate?: string;
-  fundingStartDate?: string;
-  fundingEndDate?: string;
-}
-
 function getNextThursday(): Date {
   const today = new Date();
   const dayOfWeek = today.getDay();
@@ -66,9 +56,7 @@ function getBookableStartDate(): Date {
 
 export default function SmartBookingPage() {
   const [step, setStep] = useState(1);
-  const [pid, setPid] = useState("");
-  const [pidInfo, setPidInfo] = useState<PidInfoResponse | null>(null);
-  const [pidLoading, setPidLoading] = useState(false);
+  const [projectName, setProjectName] = useState("");
   const [comingSoonDate, setComingSoonDate] = useState<Date>();
   const [fundingStartDate, setFundingStartDate] = useState<Date>();
   const [fundingEndDate, setFundingEndDate] = useState<Date>();
@@ -124,29 +112,6 @@ export default function SmartBookingPage() {
       });
     },
   });
-
-  const handlePidLookup = async () => {
-    if (!pid.trim()) return;
-    setPidLoading(true);
-    try {
-      const res = await fetch(`/api/pid/${pid.trim()}`);
-      const data = await res.json();
-      setPidInfo(data);
-      if (data.connected) {
-        if (data.scheduledOpenDate) setComingSoonDate(parseISO(data.scheduledOpenDate));
-        if (data.fundingStartDate) setFundingStartDate(parseISO(data.fundingStartDate));
-        if (data.fundingEndDate) setFundingEndDate(parseISO(data.fundingEndDate));
-      }
-    } catch (error) {
-      toast({
-        title: "PID 조회 실패",
-        description: "PID 정보를 가져오는데 실패했습니다.",
-        variant: "destructive",
-      });
-    } finally {
-      setPidLoading(false);
-    }
-  };
 
   const recommendations = useMemo<RecommendedSlot[]>(() => {
     if (!fundingStartDate || !slots) return [];
@@ -360,7 +325,7 @@ export default function SmartBookingPage() {
           slotId: slot.id,
           teamName,
           campaignName,
-          pid: pid || undefined,
+          pid: projectName || undefined,
           category: category || undefined,
           outreachPackage: outreachPackage || undefined,
           requesterId: requesterId || undefined,
@@ -382,7 +347,7 @@ export default function SmartBookingPage() {
           campaignName,
           requestedBy: teamName,
           reason: "스마트 예약에서 추가구좌 신청",
-          pid: pid || undefined,
+          pid: projectName || undefined,
           category: category || undefined,
           outreachPackage: outreachPackage || undefined,
           requesterId: requesterId || undefined,
@@ -421,8 +386,7 @@ export default function SmartBookingPage() {
       setComingSoonDate(undefined);
       setFundingStartDate(undefined);
       setFundingEndDate(undefined);
-      setPid("");
-      setPidInfo(null);
+      setProjectName("");
       setCategory("");
       setTeamName("");
       setCampaignName("");
@@ -501,27 +465,13 @@ export default function SmartBookingPage() {
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-2">
-              <Label>PID (선택)</Label>
-              <div className="flex gap-2">
-                <Input
-                  placeholder="PID 입력 시 일정 자동 불러오기"
-                  value={pid}
-                  onChange={(e) => setPid(e.target.value)}
-                  data-testid="input-smart-pid"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={handlePidLookup}
-                  disabled={pidLoading || !pid.trim()}
-                  data-testid="button-smart-lookup-pid"
-                >
-                  <Search className="h-4 w-4" />
-                </Button>
-              </div>
-              {pidInfo?.connected && (
-                <p className="text-sm text-green-600">일정이 자동으로 입력되었습니다.</p>
-              )}
+              <Label>프로젝트 이름</Label>
+              <Input
+                placeholder="프로젝트 이름을 입력해주세요"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                data-testid="input-project-name"
+              />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
