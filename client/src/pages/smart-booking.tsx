@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, addDays, isMonday, isFriday, isWednesday, isSunday, getDay, startOfWeek, endOfWeek, addWeeks, isBefore, isAfter, isSameDay, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
-import { CalendarIcon, Sparkles, AlertTriangle, CheckCircle, Clock, ChevronRight, Search } from "lucide-react";
+import { CalendarIcon, Sparkles, AlertTriangle, CheckCircle, Clock, ChevronRight, Search, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,13 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import type { PromoSlot, SlotType, Category, Requester, Manager } from "@shared/schema";
-import { slotTypeLabels, categoryLabels, categories, outreachPackages } from "@shared/schema";
+import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages } from "@shared/schema";
+
+interface AdditionalSlotRequest {
+  id: string;
+  slotType: SlotType | "";
+  date: Date | undefined;
+}
 
 interface RecommendedSlot {
   slotType: SlotType;
@@ -64,6 +70,7 @@ export default function SmartBookingPage() {
   const [requesterId, setRequesterId] = useState("");
   const [managerId, setManagerId] = useState("");
   const [selectedRecommendations, setSelectedRecommendations] = useState<Set<string>>(new Set());
+  const [additionalRequests, setAdditionalRequests] = useState<AdditionalSlotRequest[]>([]);
   const { toast } = useToast();
 
   const nextThursday = getNextThursday();
@@ -224,6 +231,46 @@ export default function SmartBookingPage() {
     setSelectedRecommendations(newSelected);
   };
 
+  const handleAddAdditionalRequest = () => {
+    setAdditionalRequests(prev => [
+      ...prev,
+      { id: crypto.randomUUID(), slotType: "", date: undefined }
+    ]);
+  };
+
+  const handleRemoveAdditionalRequest = (id: string) => {
+    setAdditionalRequests(prev => prev.filter(r => r.id !== id));
+  };
+
+  const handleUpdateAdditionalRequest = (id: string, field: "slotType" | "date", value: SlotType | "" | Date | undefined) => {
+    setAdditionalRequests(prev => prev.map(r => 
+      r.id === id ? { ...r, [field]: value } : r
+    ));
+  };
+
+  const validAdditionalRequests = additionalRequests.filter(r => r.slotType && r.date);
+
+  const additionalRequestMutation = useMutation({
+    mutationFn: async (data: { 
+      slotType: SlotType; 
+      requestedDate: string; 
+      teamName: string; 
+      campaignName: string; 
+      requestedBy: string;
+      reason: string;
+      pid?: string;
+      category?: Category;
+      outreachPackage?: string;
+      requesterId?: string;
+      managerId?: string;
+    }) => {
+      return apiRequest("POST", "/api/additional-requests", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/additional-requests"] });
+    },
+  });
+
   const handleBatchReserve = async () => {
     if (!teamName || !campaignName) {
       toast({
@@ -236,8 +283,10 @@ export default function SmartBookingPage() {
 
     const selectedSlots = recommendations.filter(r => r.slot && selectedRecommendations.has(r.slot.id));
     
-    let successCount = 0;
-    let failCount = 0;
+    let reserveSuccessCount = 0;
+    let reserveFailCount = 0;
+    let additionalSuccessCount = 0;
+    let additionalFailCount = 0;
 
     for (const rec of selectedSlots) {
       if (!rec.slot) continue;
@@ -252,18 +301,56 @@ export default function SmartBookingPage() {
           requesterId: requesterId || undefined,
           managerId: managerId || undefined,
         });
-        successCount++;
+        reserveSuccessCount++;
       } catch (e) {
-        failCount++;
+        reserveFailCount++;
       }
     }
 
-    if (successCount > 0) {
+    for (const req of validAdditionalRequests) {
+      if (!req.slotType || !req.date) continue;
+      try {
+        await additionalRequestMutation.mutateAsync({
+          slotType: req.slotType as SlotType,
+          requestedDate: format(req.date, "yyyy-MM-dd"),
+          teamName,
+          campaignName,
+          requestedBy: teamName,
+          reason: "스마트 예약에서 추가구좌 신청",
+          pid: pid || undefined,
+          category: category || undefined,
+          outreachPackage: outreachPackage || undefined,
+          requesterId: requesterId || undefined,
+          managerId: managerId || undefined,
+        });
+        additionalSuccessCount++;
+      } catch (e) {
+        additionalFailCount++;
+      }
+    }
+
+    const totalSuccess = reserveSuccessCount + additionalSuccessCount;
+    const totalFail = reserveFailCount + additionalFailCount;
+
+    if (totalSuccess > 0) {
+      let description = "";
+      if (reserveSuccessCount > 0 && additionalSuccessCount > 0) {
+        description = `${reserveSuccessCount}개 슬롯 예약, ${additionalSuccessCount}개 추가구좌 신청 완료`;
+      } else if (reserveSuccessCount > 0) {
+        description = `${reserveSuccessCount}개 슬롯이 예약되었습니다.`;
+      } else {
+        description = `${additionalSuccessCount}개 추가구좌 신청이 완료되었습니다.`;
+      }
+      if (totalFail > 0) {
+        description += ` (${totalFail}개 실패)`;
+      }
+      
       toast({
-        title: "예약 완료",
-        description: `${successCount}개 슬롯이 예약되었습니다.${failCount > 0 ? ` (${failCount}개 실패)` : ""}`,
+        title: "완료",
+        description,
       });
       setSelectedRecommendations(new Set());
+      setAdditionalRequests([]);
       setStep(1);
       setComingSoonDate(undefined);
       setFundingStartDate(undefined);
@@ -275,15 +362,15 @@ export default function SmartBookingPage() {
       setCampaignName("");
     } else {
       toast({
-        title: "예약 실패",
-        description: "슬롯 예약에 실패했습니다.",
+        title: "처리 실패",
+        description: "예약/신청에 실패했습니다.",
         variant: "destructive",
       });
     }
   };
 
   const canProceedToStep2 = comingSoonDate && fundingStartDate && !dateValidationError;
-  const canProceedToStep3 = selectedRecommendations.size > 0;
+  const canProceedToStep3 = selectedRecommendations.size > 0 || validAdditionalRequests.length > 0;
 
   const getStatusBadge = (status: RecommendedSlot["status"]) => {
     switch (status) {
@@ -540,6 +627,77 @@ export default function SmartBookingPage() {
               </>
             )}
 
+            <div className="border-t pt-4 mt-4">
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <h4 className="font-medium">추가구좌 신청</h4>
+                  <p className="text-sm text-muted-foreground">추천 슬롯 외에 추가로 필요한 구좌가 있다면 신청하세요.</p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAddAdditionalRequest}
+                  data-testid="button-add-additional-request"
+                >
+                  <Plus className="h-4 w-4 mr-1" />
+                  추가
+                </Button>
+              </div>
+              
+              {additionalRequests.length > 0 && (
+                <div className="space-y-3">
+                  {additionalRequests.map((req) => (
+                    <div key={req.id} className="border rounded-md p-3 flex items-center gap-3">
+                      <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <Select
+                          value={req.slotType}
+                          onValueChange={(v) => handleUpdateAdditionalRequest(req.id, "slotType", v as SlotType)}
+                        >
+                          <SelectTrigger data-testid={`select-additional-slot-type-${req.id}`}>
+                            <SelectValue placeholder="구좌 선택" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {slotTypes.map((type) => (
+                              <SelectItem key={type} value={type}>{slotTypeLabels[type]}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className={cn("w-full justify-start text-left font-normal", !req.date && "text-muted-foreground")}
+                              data-testid={`button-additional-date-${req.id}`}
+                            >
+                              <CalendarIcon className="mr-2 h-4 w-4" />
+                              {req.date ? format(req.date, "yyyy-MM-dd") : "날짜 선택"}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0">
+                            <Calendar
+                              mode="single"
+                              selected={req.date}
+                              onSelect={(d) => handleUpdateAdditionalRequest(req.id, "date", d)}
+                              disabled={(date) => isBefore(date, bookableStart)}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleRemoveAdditionalRequest(req.id)}
+                        data-testid={`button-remove-additional-${req.id}`}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="flex justify-between pt-4">
               <Button variant="outline" onClick={() => setStep(1)} data-testid="button-back-step-1">
                 이전
@@ -561,7 +719,10 @@ export default function SmartBookingPage() {
           <CardHeader>
             <CardTitle>예약 정보 입력</CardTitle>
             <CardDescription>
-              {selectedRecommendations.size}개 슬롯을 한 번에 예약합니다.
+              {selectedRecommendations.size > 0 && `${selectedRecommendations.size}개 슬롯 예약`}
+              {selectedRecommendations.size > 0 && validAdditionalRequests.length > 0 && " + "}
+              {validAdditionalRequests.length > 0 && `${validAdditionalRequests.length}개 추가구좌 신청`}
+              을 한 번에 처리합니다.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -625,17 +786,33 @@ export default function SmartBookingPage() {
               </div>
             </div>
 
-            <div className="border rounded-md p-4 bg-muted/50">
-              <h4 className="font-medium mb-2">선택된 슬롯</h4>
-              <div className="space-y-2">
-                {recommendations.filter(r => r.slot && selectedRecommendations.has(r.slot.id)).map((rec) => (
-                  <div key={rec.slot!.id} className="flex items-center justify-between text-sm">
-                    <span>{slotTypeLabels[rec.slotType]}</span>
-                    <span className="text-muted-foreground">{format(parseISO(rec.date), "M월 d일 (E)", { locale: ko })}</span>
-                  </div>
-                ))}
+            {selectedRecommendations.size > 0 && (
+              <div className="border rounded-md p-4 bg-muted/50">
+                <h4 className="font-medium mb-2">선택된 슬롯 (예약)</h4>
+                <div className="space-y-2">
+                  {recommendations.filter(r => r.slot && selectedRecommendations.has(r.slot.id)).map((rec) => (
+                    <div key={rec.slot!.id} className="flex items-center justify-between text-sm">
+                      <span>{slotTypeLabels[rec.slotType]}</span>
+                      <span className="text-muted-foreground">{format(parseISO(rec.date), "M월 d일 (E)", { locale: ko })}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+
+            {validAdditionalRequests.length > 0 && (
+              <div className="border rounded-md p-4 bg-muted/50">
+                <h4 className="font-medium mb-2">추가구좌 신청</h4>
+                <div className="space-y-2">
+                  {validAdditionalRequests.map((req) => (
+                    <div key={req.id} className="flex items-center justify-between text-sm">
+                      <span>{slotTypeLabels[req.slotType as SlotType]}</span>
+                      <span className="text-muted-foreground">{format(req.date!, "M월 d일 (E)", { locale: ko })}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => setStep(2)} data-testid="button-back-step-2">
@@ -643,10 +820,15 @@ export default function SmartBookingPage() {
               </Button>
               <Button
                 onClick={handleBatchReserve}
-                disabled={!teamName || !campaignName || reserveMutation.isPending}
+                disabled={!teamName || !campaignName || reserveMutation.isPending || additionalRequestMutation.isPending}
                 data-testid="button-batch-reserve"
               >
-                {reserveMutation.isPending ? "예약 중..." : `${selectedRecommendations.size}개 슬롯 예약하기`}
+                {(reserveMutation.isPending || additionalRequestMutation.isPending) ? "처리 중..." : (() => {
+                  const parts = [];
+                  if (selectedRecommendations.size > 0) parts.push(`${selectedRecommendations.size}개 예약`);
+                  if (validAdditionalRequests.length > 0) parts.push(`${validAdditionalRequests.length}개 신청`);
+                  return parts.join(" + ") + " 하기";
+                })()}
               </Button>
             </div>
           </CardContent>
