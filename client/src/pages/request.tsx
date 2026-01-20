@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
-import { CalendarIcon, Plus, Clock, CheckCircle, XCircle, Search, AlertCircle } from "lucide-react";
+import { CalendarIcon, Plus, Clock, CheckCircle, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -15,7 +15,6 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
@@ -29,25 +28,11 @@ import {
   type AdditionalSlotRequest,
   type InsertAdditionalSlotRequest,
   type Requester,
-  type Manager,
 } from "@shared/schema";
-
-interface PidInfoResponse {
-  pid: string;
-  connected: boolean;
-  message?: string;
-  pricingPlan?: string;
-  scheduledOpenDate?: string;
-  fundingStartDate?: string;
-  fundingEndDate?: string;
-}
 
 export default function RequestPage() {
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [desiredDate, setDesiredDate] = useState<Date>();
-  const [pid, setPid] = useState("");
-  const [pidInfo, setPidInfo] = useState<PidInfoResponse | null>(null);
-  const [pidLoading, setPidLoading] = useState(false);
   const { toast } = useToast();
 
   const form = useForm<InsertAdditionalSlotRequest>({
@@ -57,14 +42,11 @@ export default function RequestPage() {
       requestedDate: "",
       desiredDate: "",
       requestedBy: "",
-      teamName: "",
-      campaignName: "",
       reason: "",
       pid: "",
       category: undefined,
       outreachPackage: undefined,
       requesterId: undefined,
-      managerId: undefined,
     },
   });
 
@@ -76,10 +58,6 @@ export default function RequestPage() {
     queryKey: ["/api/requesters"],
   });
 
-  const { data: managers } = useQuery<Manager[]>({
-    queryKey: ["/api/managers"],
-  });
-
   const submitMutation = useMutation({
     mutationFn: async (data: InsertAdditionalSlotRequest) => {
       return apiRequest("POST", "/api/additional-requests", data);
@@ -89,8 +67,6 @@ export default function RequestPage() {
       form.reset();
       setSelectedDate(undefined);
       setDesiredDate(undefined);
-      setPid("");
-      setPidInfo(null);
       toast({
         title: "신청 완료",
         description: "추가구좌 신청이 완료되었습니다.",
@@ -104,25 +80,6 @@ export default function RequestPage() {
       });
     },
   });
-
-  const handlePidLookup = async () => {
-    if (!pid.trim()) return;
-    setPidLoading(true);
-    try {
-      const res = await fetch(`/api/pid/${pid.trim()}`);
-      const data = await res.json();
-      setPidInfo(data);
-      form.setValue("pid", pid.trim());
-    } catch (error) {
-      toast({
-        title: "PID 조회 실패",
-        description: "PID 정보를 가져오는데 실패했습니다.",
-        variant: "destructive",
-      });
-    } finally {
-      setPidLoading(false);
-    }
-  };
 
   const onSubmit = (data: InsertAdditionalSlotRequest) => {
     submitMutation.mutate(data);
@@ -297,47 +254,19 @@ export default function RequestPage() {
                   )}
                 />
 
-                <div className="space-y-2">
-                  <FormLabel>PID (프로젝트 ID)</FormLabel>
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="PID 입력"
-                      value={pid}
-                      onChange={(e) => {
-                        setPid(e.target.value);
-                        form.setValue("pid", e.target.value);
-                      }}
-                      data-testid="input-pid"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={handlePidLookup}
-                      disabled={pidLoading || !pid.trim()}
-                      data-testid="button-lookup-pid"
-                    >
-                      <Search className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  {pidInfo && (
-                    <Alert className="mt-2">
-                      <AlertCircle className="h-4 w-4" />
-                      <AlertDescription>
-                        {pidInfo.connected ? (
-                          <div className="space-y-1 text-sm">
-                            <p>요금제: {pidInfo.pricingPlan || "-"}</p>
-                            <p>공개예정일: {pidInfo.scheduledOpenDate || "-"}</p>
-                            <p>펀딩시작일: {pidInfo.fundingStartDate || "-"}</p>
-                            <p>펀딩종료일: {pidInfo.fundingEndDate || "-"}</p>
-                          </div>
-                        ) : (
-                          pidInfo.message
-                        )}
-                      </AlertDescription>
-                    </Alert>
+                <FormField
+                  control={form.control}
+                  name="pid"
+                  render={({ field }) => (
+                    <FormItem className="md:col-span-2">
+                      <FormLabel>프로젝트 이름 *</FormLabel>
+                      <FormControl>
+                        <Input placeholder="예: 신년 보드게임 프로젝트" {...field} data-testid="input-project-name" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
                   )}
-                </div>
+                />
 
                 <FormField
                   control={form.control}
@@ -416,65 +345,12 @@ export default function RequestPage() {
 
                 <FormField
                   control={form.control}
-                  name="managerId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>담당자 (마케터)</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-manager">
-                            <SelectValue placeholder="담당자 선택" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {managers?.map((mgr) => (
-                            <SelectItem key={mgr.id} value={mgr.id}>
-                              {mgr.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
                   name="requestedBy"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>신청자 이름 *</FormLabel>
                       <FormControl>
                         <Input placeholder="홍길동" {...field} data-testid="input-requester" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="teamName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>팀명 *</FormLabel>
-                      <FormControl>
-                        <Input placeholder="콘텐츠팀" {...field} data-testid="input-request-team" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="campaignName"
-                  render={({ field }) => (
-                    <FormItem className="md:col-span-2">
-                      <FormLabel>캠페인명 *</FormLabel>
-                      <FormControl>
-                        <Input placeholder="신년 특별 이벤트" {...field} data-testid="input-request-campaign" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -555,9 +431,11 @@ export default function RequestPage() {
                             희망 배치일: {format(new Date(request.desiredDate), "yyyy년 M월 d일", { locale: ko })}
                           </p>
                         )}
-                        <p className="text-sm text-muted-foreground">
-                          캠페인: {request.campaignName}
-                        </p>
+                        {request.pid && (
+                          <p className="text-sm text-muted-foreground">
+                            프로젝트: {request.pid}
+                          </p>
+                        )}
                         {request.category && (
                           <p className="text-sm text-muted-foreground">
                             카테고리: {categoryLabels[request.category]}
@@ -566,8 +444,6 @@ export default function RequestPage() {
                       </div>
                       <div className="text-right text-sm text-muted-foreground">
                         <p>신청자: {request.requestedBy}</p>
-                        <p>팀: {request.teamName}</p>
-                        {request.pid && <p>PID: {request.pid}</p>}
                         <p>
                           {format(new Date(request.createdAt), "yyyy.MM.dd HH:mm")}
                         </p>
