@@ -146,24 +146,18 @@ export type InsertPromoSlot = z.infer<typeof insertPromoSlotSchema>;
 // Reservation Request with extended fields
 export interface ReservationRequest {
   slotId: string;
-  teamName: string;
-  campaignName: string;
   pid?: string;
   category?: Category;
   outreachPackage?: OutreachPackage;
   requesterId?: string;
-  managerId?: string;
 }
 
 export const reservationRequestSchema = z.object({
   slotId: z.string(),
-  teamName: z.string().min(1, "팀명을 입력해주세요"),
-  campaignName: z.string().min(1, "캠페인명을 입력해주세요"),
   pid: z.string().optional(),
   category: z.enum(categories).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),
-  managerId: z.string().optional(),
 });
 
 export type ReservationRequestInput = z.infer<typeof reservationRequestSchema>;
@@ -175,8 +169,6 @@ export interface AdditionalSlotRequest {
   requestedDate: string;
   desiredDate?: string;        // 희망날짜 (추가구좌 배치 희망일)
   requestedBy: string;
-  teamName: string;
-  campaignName: string;
   reason: string;
   status: "pending" | "approved" | "rejected";
   createdAt: string;
@@ -185,7 +177,6 @@ export interface AdditionalSlotRequest {
   category?: Category;
   outreachPackage?: OutreachPackage;
   requesterId?: string;
-  managerId?: string;
   pricingPlan?: PricingPlan;
   scheduledOpenDate?: string;
   fundingStartDate?: string;
@@ -197,14 +188,11 @@ export const additionalSlotRequestSchema = z.object({
   requestedDate: z.string(),
   desiredDate: z.string().optional(),
   requestedBy: z.string().min(1, "신청자를 입력해주세요"),
-  teamName: z.string().min(1, "팀명을 입력해주세요"),
-  campaignName: z.string().min(1, "캠페인명을 입력해주세요"),
-  reason: z.string().min(1, "신청 사유를 입력해주세요"),
+  reason: z.string().optional(),
   pid: z.string().optional(),
   category: z.enum(categories).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),
-  managerId: z.string().optional(),
 });
 
 export type InsertAdditionalSlotRequest = z.infer<typeof additionalSlotRequestSchema>;

@@ -16,7 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import type { PromoSlot, SlotType, Category, Requester, Manager } from "@shared/schema";
+import type { PromoSlot, SlotType, Category, Requester } from "@shared/schema";
 import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages } from "@shared/schema";
 
 interface AdditionalSlotRequest {
@@ -63,7 +63,6 @@ export default function SmartBookingPage() {
   const [category, setCategory] = useState<Category | "">("");
   const [outreachPackage, setOutreachPackage] = useState("");
   const [requesterId, setRequesterId] = useState("");
-  const [managerId, setManagerId] = useState("");
   const [additionalRequests, setAdditionalRequests] = useState<AdditionalSlotRequest[]>([]);
   const [editableRecommendations, setEditableRecommendations] = useState<EditableRecommendation[]>([]);
   const [recommendationsInitialized, setRecommendationsInitialized] = useState(false);
@@ -96,12 +95,8 @@ export default function SmartBookingPage() {
     queryKey: ["/api/requesters"],
   });
 
-  const { data: managers } = useQuery<Manager[]>({
-    queryKey: ["/api/managers"],
-  });
-
   const reserveMutation = useMutation({
-    mutationFn: async (data: { slotId: string; pid?: string; category?: Category; outreachPackage?: string; requesterId?: string; managerId?: string }) => {
+    mutationFn: async (data: { slotId: string; pid?: string; category?: Category; outreachPackage?: string; requesterId?: string }) => {
       return apiRequest("POST", "/api/slots/reserve", data);
     },
     onSuccess: () => {
@@ -258,12 +253,11 @@ export default function SmartBookingPage() {
       slotType: SlotType; 
       requestedDate: string; 
       requestedBy: string;
-      reason: string;
+      reason?: string;
       pid?: string;
       category?: Category;
       outreachPackage?: string;
       requesterId?: string;
-      managerId?: string;
     }) => {
       return apiRequest("POST", "/api/additional-requests", data);
     },
@@ -314,7 +308,6 @@ export default function SmartBookingPage() {
           category: category || undefined,
           outreachPackage: outreachPackage || undefined,
           requesterId: requesterId || undefined,
-          managerId: managerId || undefined,
         });
         reserveSuccessCount++;
       } catch (e) {
@@ -334,7 +327,6 @@ export default function SmartBookingPage() {
           category: category || undefined,
           outreachPackage: outreachPackage || undefined,
           requesterId: requesterId || undefined,
-          managerId: managerId || undefined,
         });
         additionalSuccessCount++;
       } catch (e) {
@@ -806,7 +798,15 @@ export default function SmartBookingPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* 프로젝트명 표시 */}
+            <div className="border rounded-md p-4 bg-primary/5">
+              <div className="flex items-center gap-2">
+                <Label className="text-muted-foreground">프로젝트명:</Label>
+                <span className="font-medium" data-testid="text-project-name">{projectName || "(미입력)"}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>아웃리치 패키지</Label>
                 <Select value={outreachPackage} onValueChange={setOutreachPackage}>
@@ -829,19 +829,6 @@ export default function SmartBookingPage() {
                   <SelectContent>
                     {requesters?.map((req) => (
                       <SelectItem key={req.id} value={req.id}>{req.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>담당자 (마케터)</Label>
-                <Select value={managerId} onValueChange={setManagerId}>
-                  <SelectTrigger data-testid="select-smart-manager">
-                    <SelectValue placeholder="담당자 선택" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {managers?.map((mgr) => (
-                      <SelectItem key={mgr.id} value={mgr.id}>{mgr.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

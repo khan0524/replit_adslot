@@ -78,7 +78,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: parsed.error.message });
       }
       
-      const { slotId, teamName, campaignName, pid, category, outreachPackage, requesterId, managerId } = parsed.data;
+      const { slotId, pid, category, outreachPackage, requesterId } = parsed.data;
       
       const slot = await storage.getSlotById(slotId);
       if (!slot) {
@@ -97,14 +97,11 @@ export async function registerRoutes(
       
       const updatedSlot = await storage.updateSlot(slotId, {
         status: "reserved",
-        teamName,
-        campaignName,
         reservedAt: new Date().toISOString(),
         pid,
         category,
         outreachPackage,
         requesterId,
-        managerId,
         pricingPlan: pidInfo?.pricingPlan,
         scheduledOpenDate: pidInfo?.scheduledOpenDate,
         fundingStartDate: pidInfo?.fundingStartDate,
@@ -133,8 +130,6 @@ export async function registerRoutes(
       
       const updatedSlot = await storage.updateSlot(id, {
         status: "available",
-        teamName: undefined,
-        campaignName: undefined,
         reservedBy: undefined,
         reservedAt: undefined,
         pid: undefined,
@@ -142,7 +137,6 @@ export async function registerRoutes(
         pricingPlan: undefined,
         outreachPackage: undefined,
         requesterId: undefined,
-        managerId: undefined,
         scheduledOpenDate: undefined,
         fundingStartDate: undefined,
         fundingEndDate: undefined,
