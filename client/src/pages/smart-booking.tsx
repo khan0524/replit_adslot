@@ -685,7 +685,17 @@ export default function SmartBookingPage() {
                               data-testid={`button-rec-date-${rec.id}`}
                             >
                               <CalendarIcon className="mr-2 h-4 w-4" />
-                              {format(rec.date, "yyyy-MM-dd")}
+                              <span className="flex items-center gap-2">
+                                {format(rec.date, "yyyy-MM-dd")}
+                                <span className={cn(
+                                  "text-xs",
+                                  getAvailableSlotCount(rec.slotType, rec.date) > 0 
+                                    ? "text-green-600 dark:text-green-400" 
+                                    : "text-orange-600 dark:text-orange-400"
+                                )}>
+                                  {getSlotAvailabilityInfo(rec.slotType, rec.date)}
+                                </span>
+                              </span>
                             </Button>
                           </PopoverTrigger>
                           <PopoverContent className="w-auto p-0">
@@ -695,6 +705,22 @@ export default function SmartBookingPage() {
                               onSelect={(d) => d && handleUpdateEditableRecommendation(rec.id, "date", d)}
                               disabled={(date) => isBefore(date, bookableStart)}
                               initialFocus
+                              components={{
+                                DayContent: ({ date }) => {
+                                  const count = getAvailableSlotCount(rec.slotType, date);
+                                  return (
+                                    <div className="flex flex-col items-center">
+                                      <span>{date.getDate()}</span>
+                                      <span className={cn(
+                                        "text-[10px] leading-none",
+                                        count > 0 ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                                      )}>
+                                        {count > 0 ? count : "-"}
+                                      </span>
+                                    </div>
+                                  );
+                                }
+                              }}
                             />
                           </PopoverContent>
                         </Popover>
