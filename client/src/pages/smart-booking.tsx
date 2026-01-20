@@ -61,8 +61,6 @@ export default function SmartBookingPage() {
   const [fundingStartDate, setFundingStartDate] = useState<Date>();
   const [fundingEndDate, setFundingEndDate] = useState<Date>();
   const [category, setCategory] = useState<Category | "">("");
-  const [teamName, setTeamName] = useState("");
-  const [campaignName, setCampaignName] = useState("");
   const [outreachPackage, setOutreachPackage] = useState("");
   const [requesterId, setRequesterId] = useState("");
   const [managerId, setManagerId] = useState("");
@@ -103,7 +101,7 @@ export default function SmartBookingPage() {
   });
 
   const reserveMutation = useMutation({
-    mutationFn: async (data: { slotId: string; teamName: string; campaignName: string; pid?: string; category?: Category; outreachPackage?: string; requesterId?: string; managerId?: string }) => {
+    mutationFn: async (data: { slotId: string; pid?: string; category?: Category; outreachPackage?: string; requesterId?: string; managerId?: string }) => {
       return apiRequest("POST", "/api/slots/reserve", data);
     },
     onSuccess: () => {
@@ -259,8 +257,6 @@ export default function SmartBookingPage() {
     mutationFn: async (data: { 
       slotType: SlotType; 
       requestedDate: string; 
-      teamName: string; 
-      campaignName: string; 
       requestedBy: string;
       reason: string;
       pid?: string;
@@ -298,15 +294,6 @@ export default function SmartBookingPage() {
   };
 
   const handleBatchReserve = async () => {
-    if (!teamName || !campaignName) {
-      toast({
-        title: "입력 필요",
-        description: "팀명과 캠페인명을 입력해주세요.",
-        variant: "destructive",
-      });
-      return;
-    }
-
     const selectedEditableRecs = activeEditableRecommendations.filter(r => r.isSelected);
     
     let reserveSuccessCount = 0;
@@ -323,8 +310,6 @@ export default function SmartBookingPage() {
       try {
         await reserveMutation.mutateAsync({
           slotId: slot.id,
-          teamName,
-          campaignName,
           pid: projectName || undefined,
           category: category || undefined,
           outreachPackage: outreachPackage || undefined,
@@ -343,9 +328,7 @@ export default function SmartBookingPage() {
         await additionalRequestMutation.mutateAsync({
           slotType: req.slotType as SlotType,
           requestedDate: format(req.date, "yyyy-MM-dd"),
-          teamName,
-          campaignName,
-          requestedBy: teamName,
+          requestedBy: projectName || "스마트 예약",
           reason: "스마트 예약에서 추가구좌 신청",
           pid: projectName || undefined,
           category: category || undefined,
@@ -388,8 +371,6 @@ export default function SmartBookingPage() {
       setFundingEndDate(undefined);
       setProjectName("");
       setCategory("");
-      setTeamName("");
-      setCampaignName("");
     } else {
       toast({
         title: "처리 실패",
@@ -825,25 +806,7 @@ export default function SmartBookingPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>팀명 *</Label>
-                <Input
-                  placeholder="예: 콘텐츠팀"
-                  value={teamName}
-                  onChange={(e) => setTeamName(e.target.value)}
-                  data-testid="input-smart-team"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>캠페인명 *</Label>
-                <Input
-                  placeholder="예: 신년 이벤트"
-                  value={campaignName}
-                  onChange={(e) => setCampaignName(e.target.value)}
-                  data-testid="input-smart-campaign"
-                />
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
                 <Label>아웃리치 패키지</Label>
                 <Select value={outreachPackage} onValueChange={setOutreachPackage}>
@@ -919,7 +882,7 @@ export default function SmartBookingPage() {
               </Button>
               <Button
                 onClick={handleBatchReserve}
-                disabled={!teamName || !campaignName || reserveMutation.isPending || additionalRequestMutation.isPending}
+                disabled={reserveMutation.isPending || additionalRequestMutation.isPending}
                 data-testid="button-batch-reserve"
               >
                 {(reserveMutation.isPending || additionalRequestMutation.isPending) ? "처리 중..." : (() => {
