@@ -34,6 +34,15 @@ interface RecommendedSlot {
   conflictInfo?: string;
 }
 
+interface EditableRecommendation {
+  id: string;
+  slotType: SlotType;
+  date: Date;
+  reason: string;
+  isSelected: boolean;
+  isDeleted: boolean;
+}
+
 interface PidInfoResponse {
   pid: string;
   connected: boolean;
@@ -69,8 +78,9 @@ export default function SmartBookingPage() {
   const [outreachPackage, setOutreachPackage] = useState("");
   const [requesterId, setRequesterId] = useState("");
   const [managerId, setManagerId] = useState("");
-  const [selectedRecommendations, setSelectedRecommendations] = useState<Set<string>>(new Set());
   const [additionalRequests, setAdditionalRequests] = useState<AdditionalSlotRequest[]>([]);
+  const [editableRecommendations, setEditableRecommendations] = useState<EditableRecommendation[]>([]);
+  const [recommendationsInitialized, setRecommendationsInitialized] = useState(false);
   const { toast } = useToast();
 
   const nextThursday = getNextThursday();
@@ -221,15 +231,41 @@ export default function SmartBookingPage() {
     return result;
   }, [comingSoonDate, fundingStartDate, fundingEndDate, slots, category, bookableStart]);
 
-  const handleToggleRecommendation = (slotId: string) => {
-    const newSelected = new Set(selectedRecommendations);
-    if (newSelected.has(slotId)) {
-      newSelected.delete(slotId);
-    } else {
-      newSelected.add(slotId);
+  const initializeEditableRecommendations = () => {
+    if (recommendations.length > 0 && !recommendationsInitialized) {
+      const editable = recommendations.map((rec, idx) => ({
+        id: `rec-${idx}`,
+        slotType: rec.slotType,
+        date: rec.date ? parseISO(rec.date) : new Date(),
+        reason: rec.reason,
+        isSelected: rec.status === "available" || rec.status === "warning",
+        isDeleted: false,
+      }));
+      setEditableRecommendations(editable);
+      setRecommendationsInitialized(true);
     }
-    setSelectedRecommendations(newSelected);
   };
+
+  const handleUpdateEditableRecommendation = (id: string, field: "slotType" | "date", value: SlotType | Date) => {
+    setEditableRecommendations(prev => prev.map(r =>
+      r.id === id ? { ...r, [field]: value } : r
+    ));
+  };
+
+  const handleToggleEditableRecommendation = (id: string) => {
+    setEditableRecommendations(prev => prev.map(r =>
+      r.id === id ? { ...r, isSelected: !r.isSelected } : r
+    ));
+  };
+
+  const handleDeleteEditableRecommendation = (id: string) => {
+    setEditableRecommendations(prev => prev.map(r =>
+      r.id === id ? { ...r, isDeleted: true, isSelected: false } : r
+    ));
+  };
+
+  const activeEditableRecommendations = editableRecommendations.filter(r => !r.isDeleted);
+  const selectedEditableCount = activeEditableRecommendations.filter(r => r.isSelected).length;
 
   const handleAddAdditionalRequest = () => {
     setAdditionalRequests(prev => [
@@ -271,6 +307,27 @@ export default function SmartBookingPage() {
     },
   });
 
+  const findSlotForRecommendation = (rec: EditableRecommendation): PromoSlot | undefined => {
+    if (!slots) return undefined;
+    const dateStr = format(rec.date, "yyyy-MM-dd");
+    return slots.find(s => s.date === dateStr && s.slotType === rec.slotType && s.status === "available");
+  };
+
+  const getAvailableSlotCount = (slotType: SlotType | "", date: Date): number => {
+    if (!slots || !slotType) return 0;
+    const dateStr = format(date, "yyyy-MM-dd");
+    return slots.filter(s => s.date === dateStr && s.slotType === slotType && s.status === "available").length;
+  };
+
+  const getSlotAvailabilityInfo = (slotType: SlotType | "", date: Date | undefined): string => {
+    if (!date || !slotType) return "";
+    const count = getAvailableSlotCount(slotType, date);
+    if (count > 0) {
+      return `(잔여 ${count}개)`;
+    }
+    return "(구좌 없음)";
+  };
+
   const handleBatchReserve = async () => {
     if (!teamName || !campaignName) {
       toast({
@@ -281,18 +338,22 @@ export default function SmartBookingPage() {
       return;
     }
 
-    const selectedSlots = recommendations.filter(r => r.slot && selectedRecommendations.has(r.slot.id));
+    const selectedEditableRecs = activeEditableRecommendations.filter(r => r.isSelected);
     
     let reserveSuccessCount = 0;
     let reserveFailCount = 0;
     let additionalSuccessCount = 0;
     let additionalFailCount = 0;
 
-    for (const rec of selectedSlots) {
-      if (!rec.slot) continue;
+    for (const rec of selectedEditableRecs) {
+      const slot = findSlotForRecommendation(rec);
+      if (!slot) {
+        reserveFailCount++;
+        continue;
+      }
       try {
         await reserveMutation.mutateAsync({
-          slotId: rec.slot.id,
+          slotId: slot.id,
           teamName,
           campaignName,
           pid: pid || undefined,
@@ -349,8 +410,9 @@ export default function SmartBookingPage() {
         title: "완료",
         description,
       });
-      setSelectedRecommendations(new Set());
       setAdditionalRequests([]);
+      setEditableRecommendations([]);
+      setRecommendationsInitialized(false);
       setStep(1);
       setComingSoonDate(undefined);
       setFundingStartDate(undefined);
@@ -370,7 +432,7 @@ export default function SmartBookingPage() {
   };
 
   const canProceedToStep2 = comingSoonDate && fundingStartDate && !dateValidationError;
-  const canProceedToStep3 = selectedRecommendations.size > 0 || validAdditionalRequests.length > 0;
+  const canProceedToStep3 = selectedEditableCount > 0 || validAdditionalRequests.length > 0;
 
   const getStatusBadge = (status: RecommendedSlot["status"]) => {
     switch (status) {
@@ -558,7 +620,10 @@ export default function SmartBookingPage() {
 
             <div className="flex justify-end">
               <Button
-                onClick={() => setStep(2)}
+                onClick={() => {
+                  initializeEditableRecommendations();
+                  setStep(2);
+                }}
                 disabled={!canProceedToStep2}
                 data-testid="button-next-step-2"
               >
@@ -574,54 +639,76 @@ export default function SmartBookingPage() {
           <CardHeader>
             <CardTitle>추천 슬롯</CardTitle>
             <CardDescription>
-              입력한 일정을 기반으로 최적의 슬롯을 추천해드립니다. 예약할 슬롯을 선택하세요.
+              입력한 일정을 기반으로 최적의 슬롯을 추천해드립니다. 슬롯 타입과 날짜를 수정하거나 삭제할 수 있습니다.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {recommendations.length === 0 ? (
+            {activeEditableRecommendations.length === 0 ? (
               <p className="text-center py-8 text-muted-foreground">
                 추천 슬롯을 계산 중입니다...
               </p>
             ) : (
               <>
-                {recommendations.map((rec, idx) => (
+                {activeEditableRecommendations.map((rec) => (
                   <div 
-                    key={idx} 
+                    key={rec.id} 
                     className={cn(
-                      "border rounded-md p-4 hover-elevate",
-                      rec.slot && selectedRecommendations.has(rec.slot.id) && "ring-2 ring-primary bg-muted/50"
+                      "border rounded-md p-4",
+                      rec.isSelected && "ring-2 ring-primary bg-muted/50"
                     )}
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex items-start gap-3">
-                        {rec.status === "available" || rec.status === "warning" ? (
-                          <Checkbox
-                            checked={rec.slot ? selectedRecommendations.has(rec.slot.id) : false}
-                            onCheckedChange={() => rec.slot && handleToggleRecommendation(rec.slot.id)}
-                            disabled={!rec.slot}
-                            data-testid={`checkbox-slot-${rec.slotType}`}
-                          />
-                        ) : (
-                          <div className="w-4" />
-                        )}
-                        <div className="space-y-1">
-                          <div className="font-medium">{slotTypeLabels[rec.slotType]}</div>
-                          <div className="text-sm text-muted-foreground">{rec.reason}</div>
-                          {rec.date && (
-                            <div className="text-sm">
-                              추천일: <strong>{format(parseISO(rec.date), "M월 d일 (E)", { locale: ko })}</strong>
-                            </div>
-                          )}
-                          {rec.conflictInfo && (
-                            <div className="mt-2 p-2 border rounded-md bg-yellow-50 dark:bg-yellow-900/20 text-sm flex items-center gap-2">
-                              <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
-                              <span>{rec.conflictInfo}</span>
-                            </div>
-                          )}
-                        </div>
+                    <div className="flex items-center gap-3">
+                      <Checkbox
+                        checked={rec.isSelected}
+                        onCheckedChange={() => handleToggleEditableRecommendation(rec.id)}
+                        data-testid={`checkbox-rec-${rec.id}`}
+                      />
+                      <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <Select
+                          value={rec.slotType}
+                          onValueChange={(v) => handleUpdateEditableRecommendation(rec.id, "slotType", v as SlotType)}
+                        >
+                          <SelectTrigger data-testid={`select-rec-slot-type-${rec.id}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {slotTypes.map((type) => (
+                              <SelectItem key={type} value={type}>{slotTypeLabels[type]}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className="w-full justify-start text-left font-normal"
+                              data-testid={`button-rec-date-${rec.id}`}
+                            >
+                              <CalendarIcon className="mr-2 h-4 w-4" />
+                              {format(rec.date, "yyyy-MM-dd")}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0">
+                            <Calendar
+                              mode="single"
+                              selected={rec.date}
+                              onSelect={(d) => d && handleUpdateEditableRecommendation(rec.id, "date", d)}
+                              disabled={(date) => isBefore(date, bookableStart)}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
                       </div>
-                      <div>{getStatusBadge(rec.status)}</div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleDeleteEditableRecommendation(rec.id)}
+                        data-testid={`button-delete-rec-${rec.id}`}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
                     </div>
+                    <div className="ml-7 mt-2 text-sm text-muted-foreground">{rec.reason}</div>
                   </div>
                 ))}
               </>
@@ -670,7 +757,21 @@ export default function SmartBookingPage() {
                               data-testid={`button-additional-date-${req.id}`}
                             >
                               <CalendarIcon className="mr-2 h-4 w-4" />
-                              {req.date ? format(req.date, "yyyy-MM-dd") : "날짜 선택"}
+                              {req.date ? (
+                                <span className="flex items-center gap-2">
+                                  {format(req.date, "yyyy-MM-dd")}
+                                  {req.slotType && (
+                                    <span className={cn(
+                                      "text-xs",
+                                      getAvailableSlotCount(req.slotType, req.date) > 0 
+                                        ? "text-green-600 dark:text-green-400" 
+                                        : "text-orange-600 dark:text-orange-400"
+                                    )}>
+                                      {getSlotAvailabilityInfo(req.slotType, req.date)}
+                                    </span>
+                                  )}
+                                </span>
+                              ) : "날짜 선택"}
                             </Button>
                           </PopoverTrigger>
                           <PopoverContent className="w-auto p-0">
@@ -680,6 +781,24 @@ export default function SmartBookingPage() {
                               onSelect={(d) => handleUpdateAdditionalRequest(req.id, "date", d)}
                               disabled={(date) => isBefore(date, bookableStart)}
                               initialFocus
+                              components={{
+                                DayContent: ({ date }) => {
+                                  const count = req.slotType ? getAvailableSlotCount(req.slotType, date) : -1;
+                                  return (
+                                    <div className="flex flex-col items-center">
+                                      <span>{date.getDate()}</span>
+                                      {count >= 0 && (
+                                        <span className={cn(
+                                          "text-[10px] leading-none",
+                                          count > 0 ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                                        )}>
+                                          {count > 0 ? count : "-"}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                }
+                              }}
                             />
                           </PopoverContent>
                         </Popover>
@@ -719,8 +838,8 @@ export default function SmartBookingPage() {
           <CardHeader>
             <CardTitle>예약 정보 입력</CardTitle>
             <CardDescription>
-              {selectedRecommendations.size > 0 && `${selectedRecommendations.size}개 슬롯 예약`}
-              {selectedRecommendations.size > 0 && validAdditionalRequests.length > 0 && " + "}
+              {selectedEditableCount > 0 && `${selectedEditableCount}개 슬롯 예약`}
+              {selectedEditableCount > 0 && validAdditionalRequests.length > 0 && " + "}
               {validAdditionalRequests.length > 0 && `${validAdditionalRequests.length}개 추가구좌 신청`}
               을 한 번에 처리합니다.
             </CardDescription>
@@ -786,14 +905,14 @@ export default function SmartBookingPage() {
               </div>
             </div>
 
-            {selectedRecommendations.size > 0 && (
+            {selectedEditableCount > 0 && (
               <div className="border rounded-md p-4 bg-muted/50">
                 <h4 className="font-medium mb-2">선택된 슬롯 (예약)</h4>
                 <div className="space-y-2">
-                  {recommendations.filter(r => r.slot && selectedRecommendations.has(r.slot.id)).map((rec) => (
-                    <div key={rec.slot!.id} className="flex items-center justify-between text-sm">
+                  {activeEditableRecommendations.filter(r => r.isSelected).map((rec) => (
+                    <div key={rec.id} className="flex items-center justify-between text-sm">
                       <span>{slotTypeLabels[rec.slotType]}</span>
-                      <span className="text-muted-foreground">{format(parseISO(rec.date), "M월 d일 (E)", { locale: ko })}</span>
+                      <span className="text-muted-foreground">{format(rec.date, "M월 d일 (E)", { locale: ko })}</span>
                     </div>
                   ))}
                 </div>
@@ -825,7 +944,7 @@ export default function SmartBookingPage() {
               >
                 {(reserveMutation.isPending || additionalRequestMutation.isPending) ? "처리 중..." : (() => {
                   const parts = [];
-                  if (selectedRecommendations.size > 0) parts.push(`${selectedRecommendations.size}개 예약`);
+                  if (selectedEditableCount > 0) parts.push(`${selectedEditableCount}개 예약`);
                   if (validAdditionalRequests.length > 0) parts.push(`${validAdditionalRequests.length}개 신청`);
                   return parts.join(" + ") + " 하기";
                 })()}
