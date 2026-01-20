@@ -86,7 +86,8 @@ export default function SmartBookingPage() {
   const nextThursday = getNextThursday();
   const bookableStart = getBookableStartDate();
 
-  const startDateStr = comingSoonDate ? format(addDays(comingSoonDate, -7), "yyyy-MM-dd") : "";
+  const startDate = comingSoonDate ? addDays(comingSoonDate, -7) : (fundingStartDate ? addDays(fundingStartDate, -7) : null);
+  const startDateStr = startDate ? format(startDate, "yyyy-MM-dd") : "";
   const effectiveEndDate = fundingEndDate || (fundingStartDate ? addDays(fundingStartDate, 30) : null);
   const endDateStr = effectiveEndDate ? format(addDays(effectiveEndDate, 7), "yyyy-MM-dd") : "";
 
@@ -148,7 +149,7 @@ export default function SmartBookingPage() {
   };
 
   const recommendations = useMemo<RecommendedSlot[]>(() => {
-    if (!comingSoonDate || !fundingStartDate || !slots) return [];
+    if (!fundingStartDate || !slots) return [];
 
     const result: RecommendedSlot[] = [];
 
@@ -186,16 +187,18 @@ export default function SmartBookingPage() {
       return { date: "", status: "unavailable" };
     };
 
-    const comingSoonEnd = addDays(fundingStartDate, -1);
-    const comingSoonResult = findAvailableSlot("coming_soon_list", comingSoonDate, comingSoonEnd, [1, 3, 5]);
-    result.push({
-      slotType: "coming_soon_list",
-      date: comingSoonResult.date,
-      slot: comingSoonResult.slot,
-      reason: "공개예정 기간 중 추천",
-      status: comingSoonResult.status,
-      conflictInfo: comingSoonResult.conflictInfo,
-    });
+    if (comingSoonDate) {
+      const comingSoonEnd = addDays(fundingStartDate, -1);
+      const comingSoonResult = findAvailableSlot("coming_soon_list", comingSoonDate, comingSoonEnd, [1, 3, 5]);
+      result.push({
+        slotType: "coming_soon_list",
+        date: comingSoonResult.date,
+        slot: comingSoonResult.slot,
+        reason: "공개예정 기간 중 추천",
+        status: comingSoonResult.status,
+        conflictInfo: comingSoonResult.conflictInfo,
+      });
+    }
 
     let weeklyPromoDate = new Date(fundingStartDate);
     while (!isMonday(weeklyPromoDate) && !isFriday(weeklyPromoDate)) {
@@ -218,12 +221,13 @@ export default function SmartBookingPage() {
     });
 
     const pushEndDate = fundingEndDate || addDays(fundingStartDate, 30);
-    const pushResult = findAvailableSlot("app_push", comingSoonDate, pushEndDate);
+    const pushStartDate = comingSoonDate || fundingStartDate;
+    const pushResult = findAvailableSlot("app_push", pushStartDate, pushEndDate);
     result.push({
       slotType: "app_push",
       date: pushResult.date,
       slot: pushResult.slot,
-      reason: "공개예정 또는 본펀딩 기간 중 1회",
+      reason: comingSoonDate ? "공개예정 또는 본펀딩 기간 중 1회" : "본펀딩 기간 중 1회",
       status: pushResult.status,
       conflictInfo: pushResult.conflictInfo,
     });
@@ -431,7 +435,7 @@ export default function SmartBookingPage() {
     }
   };
 
-  const canProceedToStep2 = comingSoonDate && fundingStartDate && !dateValidationError;
+  const canProceedToStep2 = fundingStartDate && !dateValidationError;
   const canProceedToStep3 = selectedEditableCount > 0 || validAdditionalRequests.length > 0;
 
   const getStatusBadge = (status: RecommendedSlot["status"]) => {
@@ -522,7 +526,7 @@ export default function SmartBookingPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
-                <Label>공개예정 시작일 *</Label>
+                <Label>공개예정 시작일</Label>
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button
