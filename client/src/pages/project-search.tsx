@@ -1,0 +1,409 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { ko } from "date-fns/locale";
+import { Search, Copy, Check, X, Edit2, Calendar as CalendarIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
+import {
+  PromoSlot,
+  AdditionalSlotRequest,
+  slotTypeLabels,
+  categoryLabels,
+  slotTypes,
+  SlotType,
+  Category,
+} from "@shared/schema";
+
+export default function ProjectSearchPage() {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searchedProject, setSearchedProject] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [editingSlot, setEditingSlot] = useState<PromoSlot | null>(null);
+  const [editSlotType, setEditSlotType] = useState<SlotType | "">("");
+  const [editDate, setEditDate] = useState<Date | undefined>(undefined);
+  const { toast } = useToast();
+
+  const { data: allSlots, isLoading: slotsLoading } = useQuery<PromoSlot[]>({
+    queryKey: ["/api/slots"],
+  });
+
+  const { data: allRequests, isLoading: requestsLoading } = useQuery<AdditionalSlotRequest[]>({
+    queryKey: ["/api/additional-requests"],
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: async (slotId: string) => {
+      return apiRequest("POST", `/api/slots/${slotId}/cancel`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/slots"] });
+      toast({ title: "취소 완료", description: "예약이 취소되었습니다." });
+    },
+    onError: () => {
+      toast({ title: "취소 실패", description: "예약 취소에 실패했습니다.", variant: "destructive" });
+    },
+  });
+
+  const updateSlotMutation = useMutation({
+    mutationFn: async ({ slotId, slotType, date }: { slotId: string; slotType: SlotType; date: string }) => {
+      return apiRequest("PATCH", `/api/slots/${slotId}`, { slotType, date });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/slots"] });
+      setEditingSlot(null);
+      toast({ title: "수정 완료", description: "예약이 수정되었습니다." });
+    },
+    onError: () => {
+      toast({ title: "수정 실패", description: "예약 수정에 실패했습니다.", variant: "destructive" });
+    },
+  });
+
+  const cancelRequestMutation = useMutation({
+    mutationFn: async (requestId: string) => {
+      return apiRequest("DELETE", `/api/additional-requests/${requestId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/additional-requests"] });
+      toast({ title: "취소 완료", description: "추가구좌 신청이 취소되었습니다." });
+    },
+    onError: () => {
+      toast({ title: "취소 실패", description: "신청 취소에 실패했습니다.", variant: "destructive" });
+    },
+  });
+
+  const handleSearch = () => {
+    if (!searchTerm.trim()) return;
+    setSearchedProject(searchTerm.trim());
+  };
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      handleSearch();
+    }
+  };
+
+  const filteredSlots = allSlots?.filter(
+    (slot) => slot.status === "reserved" && slot.pid?.toLowerCase().includes(searchedProject.toLowerCase())
+  ) || [];
+
+  const filteredRequests = allRequests?.filter(
+    (req) => req.pid?.toLowerCase().includes(searchedProject.toLowerCase())
+  ) || [];
+
+  const handleCopy = () => {
+    if (!searchedProject) return;
+
+    let copyText = `[프로젝트: ${searchedProject}]\n\n`;
+
+    if (filteredSlots.length > 0) {
+      copyText += "[예약된 구좌]\n";
+      filteredSlots.forEach((slot) => {
+        const dateStr = format(new Date(slot.date), "yyyy년 M월 d일 (E)", { locale: ko });
+        const category = slot.category ? categoryLabels[slot.category] : "";
+        copyText += `- ${slotTypeLabels[slot.slotType]} | ${dateStr}${category ? ` | ${category}` : ""}\n`;
+      });
+      copyText += "\n";
+    }
+
+    if (filteredRequests.length > 0) {
+      copyText += "[추가구좌 신청 내역]\n";
+      filteredRequests.forEach((req) => {
+        const status = req.status === "pending" ? "대기중" : req.status === "approved" ? "승인" : "거절";
+        const dateStr = req.desiredDate
+          ? format(new Date(req.desiredDate), "yyyy년 M월 d일", { locale: ko })
+          : "-";
+        copyText += `- ${slotTypeLabels[req.slotType]} | ${dateStr} | ${status}\n`;
+      });
+    }
+
+    navigator.clipboard.writeText(copyText);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    toast({ title: "복사 완료", description: "클립보드에 복사되었습니다." });
+  };
+
+  const handleEditSlot = (slot: PromoSlot) => {
+    setEditingSlot(slot);
+    setEditSlotType(slot.slotType);
+    setEditDate(new Date(slot.date));
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingSlot || !editSlotType || !editDate) return;
+    updateSlotMutation.mutate({
+      slotId: editingSlot.id,
+      slotType: editSlotType as SlotType,
+      date: format(editDate, "yyyy-MM-dd"),
+    });
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "pending":
+        return <Badge variant="secondary">대기중</Badge>;
+      case "approved":
+        return <Badge className="bg-green-600 text-white">승인</Badge>;
+      case "rejected":
+        return <Badge variant="destructive">거절</Badge>;
+      default:
+        return null;
+    }
+  };
+
+  const isLoading = slotsLoading || requestsLoading;
+
+  return (
+    <div className="container mx-auto py-6 space-y-6 max-w-4xl">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-bold">프로젝트 검색</h1>
+        <p className="text-muted-foreground">프로젝트 이름으로 예약된 구좌와 신청 내역을 조회하고 관리합니다.</p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">프로젝트 검색</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex gap-2">
+            <Input
+              placeholder="프로젝트 이름 입력"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyPress={handleKeyPress}
+              data-testid="input-project-search"
+            />
+            <Button onClick={handleSearch} data-testid="button-search">
+              <Search className="h-4 w-4 mr-2" />
+              검색
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {isLoading ? (
+        <div className="space-y-4">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-24 w-full" />
+          ))}
+        </div>
+      ) : searchedProject ? (
+        <>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <h2 className="text-lg font-semibold">
+              "{searchedProject}" 검색 결과
+            </h2>
+            <Button
+              variant="outline"
+              onClick={handleCopy}
+              disabled={filteredSlots.length === 0 && filteredRequests.length === 0}
+              data-testid="button-copy"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 mr-2" />
+                  복사됨
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 mr-2" />
+                  복사하기
+                </>
+              )}
+            </Button>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">예약된 구좌</CardTitle>
+              <CardDescription>
+                {filteredSlots.length > 0
+                  ? `${filteredSlots.length}개의 예약이 있습니다.`
+                  : "예약된 구좌가 없습니다."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {filteredSlots.length === 0 ? (
+                <p className="text-center py-8 text-muted-foreground">예약된 구좌가 없습니다.</p>
+              ) : (
+                <div className="space-y-3">
+                  {filteredSlots.map((slot) => (
+                    <div
+                      key={slot.id}
+                      className="flex items-center justify-between gap-4 p-3 border rounded-md flex-wrap"
+                      data-testid={`slot-item-${slot.id}`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline">{slotTypeLabels[slot.slotType]}</Badge>
+                          <span className="text-sm">
+                            {format(new Date(slot.date), "yyyy년 M월 d일 (E)", { locale: ko })}
+                          </span>
+                        </div>
+                        {slot.category && (
+                          <p className="text-sm text-muted-foreground">
+                            카테고리: {categoryLabels[slot.category]}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleEditSlot(slot)}
+                          data-testid={`button-edit-${slot.id}`}
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => cancelMutation.mutate(slot.id)}
+                          disabled={cancelMutation.isPending}
+                          data-testid={`button-cancel-${slot.id}`}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">추가구좌 신청 내역</CardTitle>
+              <CardDescription>
+                {filteredRequests.length > 0
+                  ? `${filteredRequests.length}개의 신청이 있습니다.`
+                  : "신청 내역이 없습니다."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {filteredRequests.length === 0 ? (
+                <p className="text-center py-8 text-muted-foreground">신청 내역이 없습니다.</p>
+              ) : (
+                <div className="space-y-3">
+                  {filteredRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex items-center justify-between gap-4 p-3 border rounded-md flex-wrap"
+                      data-testid={`request-item-${req.id}`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline">{slotTypeLabels[req.slotType]}</Badge>
+                          {getStatusBadge(req.status)}
+                        </div>
+                        {req.desiredDate && (
+                          <p className="text-sm text-muted-foreground">
+                            희망일: {format(new Date(req.desiredDate), "yyyy년 M월 d일", { locale: ko })}
+                          </p>
+                        )}
+                        {req.category && (
+                          <p className="text-sm text-muted-foreground">
+                            카테고리: {categoryLabels[req.category]}
+                          </p>
+                        )}
+                      </div>
+                      {req.status === "pending" && (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => cancelRequestMutation.mutate(req.id)}
+                          disabled={cancelRequestMutation.isPending}
+                          data-testid={`button-cancel-request-${req.id}`}
+                        >
+                          <X className="h-4 w-4 mr-1" />
+                          취소
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        <div className="text-center py-12 text-muted-foreground">
+          프로젝트 이름을 입력하고 검색하세요.
+        </div>
+      )}
+
+      <Dialog open={!!editingSlot} onOpenChange={(open) => !open && setEditingSlot(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>예약 수정</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>슬롯 타입</Label>
+              <Select value={editSlotType} onValueChange={(v) => setEditSlotType(v as SlotType)}>
+                <SelectTrigger data-testid="select-edit-slot-type">
+                  <SelectValue placeholder="슬롯 타입 선택" />
+                </SelectTrigger>
+                <SelectContent>
+                  {slotTypes.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {slotTypeLabels[type]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>날짜</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn("w-full justify-start text-left font-normal", !editDate && "text-muted-foreground")}
+                    data-testid="button-edit-date"
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {editDate ? format(editDate, "yyyy년 M월 d일", { locale: ko }) : "날짜 선택"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={editDate}
+                    onSelect={setEditDate}
+                    disabled={(date) => date < new Date()}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingSlot(null)}>
+              취소
+            </Button>
+            <Button
+              onClick={handleSaveEdit}
+              disabled={updateSlotMutation.isPending || !editSlotType || !editDate}
+              data-testid="button-save-edit"
+            >
+              {updateSlotMutation.isPending ? "저장 중..." : "저장"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

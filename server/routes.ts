@@ -149,6 +149,40 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/slots/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { slotType, date } = req.body;
+      
+      const slot = await storage.getSlotById(id);
+      if (!slot) {
+        return res.status(404).json({ error: "Slot not found" });
+      }
+      
+      if (slot.status !== "reserved") {
+        return res.status(400).json({ error: "Can only modify reserved slots" });
+      }
+
+      if (slotType && !["weekly_main_promo", "app_main_popup", "app_push", "coming_soon_list", "home_list", "sns_instagram", "sns_twitter"].includes(slotType)) {
+        return res.status(400).json({ error: "Invalid slot type" });
+      }
+
+      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return res.status(400).json({ error: "Invalid date format (YYYY-MM-DD)" });
+      }
+      
+      const updatedSlot = await storage.updateSlot(id, {
+        slotType: slotType || slot.slotType,
+        date: date || slot.date,
+      });
+      
+      res.json(updatedSlot);
+    } catch (error) {
+      console.error("Error updating slot:", error);
+      res.status(500).json({ error: "Failed to update slot" });
+    }
+  });
+
   app.delete("/api/slots/:id", async (req, res) => {
     try {
       const { id } = req.params;
@@ -259,6 +293,27 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error rejecting request:", error);
       res.status(500).json({ error: "Failed to reject request" });
+    }
+  });
+
+  app.delete("/api/additional-requests/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      const request = await storage.getAdditionalRequestById(id);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      
+      if (request.status !== "pending") {
+        return res.status(400).json({ error: "Can only cancel pending requests" });
+      }
+      
+      await storage.deleteAdditionalRequest(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting additional request:", error);
+      res.status(500).json({ error: "Failed to delete request" });
     }
   });
 

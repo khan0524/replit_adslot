@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import Home from "@/pages/home";
 import RequestPage from "@/pages/request";
 import SmartBookingPage from "@/pages/smart-booking";
+import ProjectSearchPage from "@/pages/project-search";
 import AdminRequestsPage from "@/pages/admin-requests";
 import AdminSlotsPage from "@/pages/admin-slots";
 import AdminPeoplePage from "@/pages/admin-people";
@@ -20,6 +21,7 @@ function Router() {
       <Route path="/" component={Home} />
       <Route path="/smart-booking" component={SmartBookingPage} />
       <Route path="/request" component={RequestPage} />
+      <Route path="/project-search" component={ProjectSearchPage} />
       <Route path="/admin/requests" component={AdminRequestsPage} />
       <Route path="/admin/slots" component={AdminSlotsPage} />
       <Route path="/admin/people" component={AdminPeoplePage} />

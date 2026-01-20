@@ -35,6 +35,7 @@ export interface IStorage {
   getAdditionalRequestById(id: string): Promise<AdditionalSlotRequest | undefined>;
   createAdditionalRequest(request: InsertAdditionalSlotRequest): Promise<AdditionalSlotRequest>;
   updateAdditionalRequest(id: string, updates: Partial<AdditionalSlotRequest>): Promise<AdditionalSlotRequest | undefined>;
+  deleteAdditionalRequest(id: string): Promise<boolean>;
 
   // Requester management
   getRequesters(): Promise<Requester[]>;
@@ -202,16 +203,13 @@ export class MemStorage implements IStorage {
       requestedDate: insertRequest.requestedDate,
       desiredDate: insertRequest.desiredDate,
       requestedBy: insertRequest.requestedBy,
-      teamName: insertRequest.teamName,
-      campaignName: insertRequest.campaignName,
-      reason: insertRequest.reason,
+      reason: insertRequest.reason || "",
       status: "pending",
       createdAt: new Date().toISOString(),
       pid: insertRequest.pid,
       category: insertRequest.category,
       outreachPackage: insertRequest.outreachPackage,
       requesterId: insertRequest.requesterId,
-      managerId: insertRequest.managerId,
     };
     this.additionalRequests.set(id, request);
     return request;
@@ -227,6 +225,10 @@ export class MemStorage implements IStorage {
     const updatedRequest = { ...request, ...updates };
     this.additionalRequests.set(id, updatedRequest);
     return updatedRequest;
+  }
+
+  async deleteAdditionalRequest(id: string): Promise<boolean> {
+    return this.additionalRequests.delete(id);
   }
 
   // Requester management
