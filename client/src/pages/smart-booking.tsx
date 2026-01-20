@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, addDays, isMonday, isFriday, isWednesday, isSunday, getDay, startOfWeek, endOfWeek, addWeeks, isBefore, isAfter, isSameDay, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
-import { CalendarIcon, Sparkles, AlertTriangle, CheckCircle, Clock, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { CalendarIcon, Sparkles, AlertTriangle, CheckCircle, Clock, ChevronRight, Plus, Trash2, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -66,6 +66,8 @@ export default function SmartBookingPage() {
   const [additionalRequests, setAdditionalRequests] = useState<AdditionalSlotRequest[]>([]);
   const [editableRecommendations, setEditableRecommendations] = useState<EditableRecommendation[]>([]);
   const [recommendationsInitialized, setRecommendationsInitialized] = useState(false);
+  const [completedBookings, setCompletedBookings] = useState<{reservations: Array<{slotType: SlotType; date: string}>; additionalRequests: Array<{slotType: SlotType; date: string}>; projectName: string} | null>(null);
+  const [copied, setCopied] = useState(false);
   const { toast } = useToast();
 
   const nextThursday = getNextThursday();
@@ -338,31 +340,26 @@ export default function SmartBookingPage() {
     const totalFail = reserveFailCount + additionalFailCount;
 
     if (totalSuccess > 0) {
-      let description = "";
-      if (reserveSuccessCount > 0 && additionalSuccessCount > 0) {
-        description = `${reserveSuccessCount}개 슬롯 예약, ${additionalSuccessCount}개 추가구좌 신청 완료`;
-      } else if (reserveSuccessCount > 0) {
-        description = `${reserveSuccessCount}개 슬롯이 예약되었습니다.`;
-      } else {
-        description = `${additionalSuccessCount}개 추가구좌 신청이 완료되었습니다.`;
-      }
-      if (totalFail > 0) {
-        description += ` (${totalFail}개 실패)`;
-      }
+      const successfulReservations = selectedEditableRecs.map(rec => ({
+        slotType: rec.slotType,
+        date: format(rec.date, "yyyy-MM-dd"),
+      }));
+      const successfulAdditionalRequests = validAdditionalRequests
+        .filter(r => r.slotType && r.date)
+        .map(r => ({
+          slotType: r.slotType as SlotType,
+          date: format(r.date!, "yyyy-MM-dd"),
+        }));
       
-      toast({
-        title: "완료",
-        description,
+      setCompletedBookings({
+        reservations: successfulReservations,
+        additionalRequests: successfulAdditionalRequests,
+        projectName: projectName || "(프로젝트명 없음)",
       });
+      setStep(4);
       setAdditionalRequests([]);
       setEditableRecommendations([]);
       setRecommendationsInitialized(false);
-      setStep(1);
-      setComingSoonDate(undefined);
-      setFundingStartDate(undefined);
-      setFundingEndDate(undefined);
-      setProjectName("");
-      setCategory("");
     } else {
       toast({
         title: "처리 실패",
@@ -878,6 +875,110 @@ export default function SmartBookingPage() {
                   if (validAdditionalRequests.length > 0) parts.push(`${validAdditionalRequests.length}개 신청`);
                   return parts.join(" + ") + " 하기";
                 })()}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {step === 4 && completedBookings && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CheckCircle className="h-5 w-5 text-green-500" />
+              예약 완료
+            </CardTitle>
+            <CardDescription>
+              예약/신청이 완료되었습니다. 아래 내용을 복사하여 공유할 수 있습니다.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="border rounded-md p-4 bg-muted/50">
+              <div className="flex items-center justify-between mb-4">
+                <h4 className="font-medium">{completedBookings.projectName}</h4>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const lines = [`[홍보구좌 예약 안내]`, `프로젝트: ${completedBookings.projectName}`, ``];
+                    
+                    if (completedBookings.reservations.length > 0) {
+                      lines.push(`[예약된 슬롯]`);
+                      completedBookings.reservations.forEach(r => {
+                        const d = parseISO(r.date);
+                        lines.push(`- ${slotTypeLabels[r.slotType]}: ${format(d, "M월 d일 (E)", { locale: ko })}`);
+                      });
+                      lines.push(``);
+                    }
+                    
+                    if (completedBookings.additionalRequests.length > 0) {
+                      lines.push(`[추가구좌 신청 (승인 대기)]`);
+                      completedBookings.additionalRequests.forEach(r => {
+                        const d = parseISO(r.date);
+                        lines.push(`- ${slotTypeLabels[r.slotType]}: ${format(d, "M월 d일 (E)", { locale: ko })}`);
+                      });
+                    }
+                    
+                    navigator.clipboard.writeText(lines.join("\n"));
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                    toast({
+                      title: "복사 완료",
+                      description: "예약 내용이 클립보드에 복사되었습니다.",
+                    });
+                  }}
+                  data-testid="button-copy-booking"
+                >
+                  {copied ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}
+                  {copied ? "복사됨" : "복사하기"}
+                </Button>
+              </div>
+
+              {completedBookings.reservations.length > 0 && (
+                <div className="mb-4">
+                  <h5 className="text-sm font-medium text-muted-foreground mb-2">예약된 슬롯</h5>
+                  <div className="space-y-1">
+                    {completedBookings.reservations.map((r, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-sm">
+                        <span>{slotTypeLabels[r.slotType]}</span>
+                        <span className="text-muted-foreground">{format(parseISO(r.date), "M월 d일 (E)", { locale: ko })}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {completedBookings.additionalRequests.length > 0 && (
+                <div>
+                  <h5 className="text-sm font-medium text-muted-foreground mb-2">추가구좌 신청 (승인 대기)</h5>
+                  <div className="space-y-1">
+                    {completedBookings.additionalRequests.map((r, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-sm">
+                        <span>{slotTypeLabels[r.slotType]}</span>
+                        <span className="text-muted-foreground">{format(parseISO(r.date), "M월 d일 (E)", { locale: ko })}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-center">
+              <Button
+                onClick={() => {
+                  setStep(1);
+                  setCompletedBookings(null);
+                  setComingSoonDate(undefined);
+                  setFundingStartDate(undefined);
+                  setFundingEndDate(undefined);
+                  setProjectName("");
+                  setCategory("");
+                  setOutreachPackage("");
+                  setRequesterId("");
+                }}
+                data-testid="button-new-booking"
+              >
+                새 예약 시작하기
               </Button>
             </div>
           </CardContent>
