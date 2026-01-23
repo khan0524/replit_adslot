@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { format, getDay, isBefore, startOfDay, addDays } from "date-fns";
+import { format, getDay, isBefore, startOfDay, addDays, startOfMonth, endOfMonth, addMonths } from "date-fns";
 import { ko } from "date-fns/locale";
 import { ClipboardList, CheckCircle, XCircle, Clock, Pencil, CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { slotTypeLabels, slotTypes, getSlotPolicy, type AdditionalSlotRequest, type SlotType } from "@shared/schema";
+import { slotTypeLabels, slotTypes, getSlotPolicy, type AdditionalSlotRequest, type SlotType, type PromoSlot } from "@shared/schema";
 import { cn } from "@/lib/utils";
 
 export default function AdminRequestsPage() {
@@ -27,9 +27,26 @@ export default function AdminRequestsPage() {
 
   const bookableStart = startOfDay(addDays(new Date(), 1));
 
+  const slotsDateRange = useMemo(() => {
+    const today = new Date();
+    const startDate = format(startOfMonth(today), "yyyy-MM-dd");
+    const endDate = format(endOfMonth(addMonths(today, 3)), "yyyy-MM-dd");
+    return { startDate, endDate };
+  }, []);
+
   const { data: requests, isLoading } = useQuery<AdditionalSlotRequest[]>({
     queryKey: ["/api/additional-requests/all"],
   });
+
+  const { data: slots } = useQuery<PromoSlot[]>({
+    queryKey: [`/api/slots?startDate=${slotsDateRange.startDate}&endDate=${slotsDateRange.endDate}`],
+  });
+
+  const getAvailableSlotCount = (slotType: SlotType | "", date: Date): number => {
+    if (!slots || !slotType) return 0;
+    const dateStr = format(date, "yyyy-MM-dd");
+    return slots.filter(s => s.date === dateStr && s.slotType === slotType && s.status === "available").length;
+  };
 
   const approveMutation = useMutation({
     mutationFn: async (requestId: string) => {
@@ -311,7 +328,21 @@ export default function AdminRequestsPage() {
                     data-testid="button-edit-date"
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {editDate ? format(editDate, "yyyy년 M월 d일 (E)", { locale: ko }) : "날짜 선택"}
+                    <span className="flex items-center gap-2">
+                      {editDate ? format(editDate, "yyyy년 M월 d일 (E)", { locale: ko }) : "날짜 선택"}
+                      {editDate && editSlotType && (
+                        <span className={cn(
+                          "text-xs",
+                          getAvailableSlotCount(editSlotType, editDate) > 0 
+                            ? "text-green-600 dark:text-green-400" 
+                            : "text-orange-600 dark:text-orange-400"
+                        )}>
+                          {getAvailableSlotCount(editSlotType, editDate) > 0 
+                            ? `(잔여 ${getAvailableSlotCount(editSlotType, editDate)}개)` 
+                            : "(구좌 없음)"}
+                        </span>
+                      )}
+                    </span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0">
@@ -328,6 +359,24 @@ export default function AdminRequestsPage() {
                       return false;
                     }}
                     initialFocus
+                    components={{
+                      DayContent: ({ date }) => {
+                        const count = editSlotType ? getAvailableSlotCount(editSlotType, date) : -1;
+                        return (
+                          <div className="flex flex-col items-center">
+                            <span>{date.getDate()}</span>
+                            {count >= 0 && (
+                              <span className={cn(
+                                "text-[10px] leading-none",
+                                count > 0 ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                              )}>
+                                {count > 0 ? count : "-"}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      },
+                    }}
                   />
                 </PopoverContent>
               </Popover>
