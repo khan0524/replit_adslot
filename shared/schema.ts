@@ -110,6 +110,7 @@ export interface PromoSlot {
   teamName?: string;
   // New extended fields
   pid?: string;
+  projectLink?: string;
   category?: Category;
   pricingPlan?: PricingPlan;
   outreachPackage?: OutreachPackage;
@@ -131,6 +132,7 @@ export const insertPromoSlotSchema = z.object({
   campaignName: z.string().optional(),
   teamName: z.string().optional(),
   pid: z.string().optional(),
+  projectLink: z.string().optional(),
   category: z.enum(categories).optional(),
   pricingPlan: z.enum(pricingPlans).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
@@ -147,6 +149,7 @@ export type InsertPromoSlot = z.infer<typeof insertPromoSlotSchema>;
 export interface ReservationRequest {
   slotId: string;
   pid?: string;
+  projectLink?: string;
   category?: Category;
   outreachPackage?: OutreachPackage;
   requesterId?: string;
@@ -155,6 +158,7 @@ export interface ReservationRequest {
 export const reservationRequestSchema = z.object({
   slotId: z.string(),
   pid: z.string().optional(),
+  projectLink: z.string().optional(),
   category: z.enum(categories).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),
@@ -174,6 +178,7 @@ export interface AdditionalSlotRequest {
   createdAt: string;
   // Extended fields
   pid?: string;
+  projectLink?: string;
   category?: Category;
   outreachPackage?: OutreachPackage;
   requesterId?: string;
@@ -192,6 +197,7 @@ export const additionalSlotRequestSchema = z.object({
   requestedBy: z.string().min(1, "신청자를 입력해주세요"),
   reason: z.string().optional(),
   pid: z.string().optional(),
+  projectLink: z.string().optional(),
   category: z.enum(categories).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),

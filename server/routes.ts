@@ -78,7 +78,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: parsed.error.message });
       }
       
-      const { slotId, pid, category, outreachPackage, requesterId } = parsed.data;
+      const { slotId, pid, projectLink, category, outreachPackage, requesterId } = parsed.data;
       
       const slot = await storage.getSlotById(slotId);
       if (!slot) {
@@ -99,6 +99,7 @@ export async function registerRoutes(
         status: "reserved",
         reservedAt: new Date().toISOString(),
         pid,
+        projectLink,
         category,
         outreachPackage,
         requesterId,
@@ -268,6 +269,7 @@ export async function registerRoutes(
         status: "reserved",
         reservedAt: new Date().toISOString(),
         pid: request.pid,
+        projectLink: request.projectLink,
         category: request.category,
         outreachPackage: request.outreachPackage,
         requesterId: request.requesterId,
