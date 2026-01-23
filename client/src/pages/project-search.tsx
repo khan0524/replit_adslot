@@ -285,6 +285,19 @@ export default function ProjectSearchPage() {
                             {format(new Date(slot.date), "yyyy년 M월 d일 (E)", { locale: ko })}
                           </span>
                         </div>
+                        {slot.projectLink && (
+                          <p className="text-sm">
+                            <a 
+                              href={slot.projectLink} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="text-primary hover:underline"
+                              data-testid={`link-slot-project-${slot.id}`}
+                            >
+                              {slot.projectLink}
+                            </a>
+                          </p>
+                        )}
                         {slot.category && (
                           <p className="text-sm text-muted-foreground">
                             카테고리: {categoryLabels[slot.category]}
@@ -342,6 +355,19 @@ export default function ProjectSearchPage() {
                           <Badge variant="outline">{slotTypeLabels[req.slotType]}</Badge>
                           {getStatusBadge(req.status)}
                         </div>
+                        {req.projectLink && (
+                          <p className="text-sm">
+                            <a 
+                              href={req.projectLink} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="text-primary hover:underline"
+                              data-testid={`link-request-project-${req.id}`}
+                            >
+                              {req.projectLink}
+                            </a>
+                          </p>
+                        )}
                         {req.desiredDate && (
                           <p className="text-sm text-muted-foreground">
                             희망일: {format(new Date(req.desiredDate), "yyyy년 M월 d일", { locale: ko })}

@@ -173,6 +173,19 @@ export default function AdminRequestsPage() {
                 </span>
                 {getStatusBadge(request.status)}
               </div>
+              {request.projectLink && (
+                <p className="text-sm">
+                  <a 
+                    href={request.projectLink} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                    data-testid={`link-request-project-${request.id}`}
+                  >
+                    {request.projectLink}
+                  </a>
+                </p>
+              )}
               <p className="text-sm">
                 <span className="text-muted-foreground">구좌:</span>{" "}
                 {slotTypeLabels[request.slotType]}

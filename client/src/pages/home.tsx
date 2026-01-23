@@ -33,6 +33,7 @@ export default function Home() {
   const [selectedSlot, setSelectedSlot] = useState<PromoSlot | null>(null);
   const [reservationDialogOpen, setReservationDialogOpen] = useState(false);
   const [projectName, setProjectName] = useState("");
+  const [projectLink, setProjectLink] = useState("");
   const [category, setCategory] = useState<Category | "">("");
   const [outreachPackage, setOutreachPackage] = useState<OutreachPackage | "">("");
   const [requesterId, setRequesterId] = useState("");
@@ -57,6 +58,7 @@ export default function Home() {
     mutationFn: async (data: {
       slotId: string;
       pid?: string;
+      projectLink?: string;
       category?: Category;
       outreachPackage?: OutreachPackage;
       requesterId?: string;
@@ -109,6 +111,7 @@ export default function Home() {
     setReservationDialogOpen(false);
     setSelectedSlot(null);
     setProjectName("");
+    setProjectLink("");
     setCategory("");
     setOutreachPackage("");
     setRequesterId("");
@@ -136,6 +139,7 @@ export default function Home() {
     reserveMutation.mutate({
       slotId: selectedSlot.id,
       pid: projectName || undefined,
+      projectLink: projectLink || undefined,
       category: category || undefined,
       outreachPackage: outreachPackage || undefined,
       requesterId: requesterId || undefined,
@@ -348,8 +352,21 @@ export default function Home() {
                       </CardHeader>
                       {slot.status === "reserved" && (
                         <CardContent className="py-2 px-4 pt-0">
-                          <div className="text-sm text-muted-foreground">
+                          <div className="text-sm text-muted-foreground space-y-1">
                             {slot.pid && <p>프로젝트: {slot.pid}</p>}
+                            {slot.projectLink && (
+                              <p>
+                                <a 
+                                  href={slot.projectLink} 
+                                  target="_blank" 
+                                  rel="noopener noreferrer"
+                                  className="text-primary hover:underline"
+                                  data-testid={`link-slot-project-${slot.id}`}
+                                >
+                                  {slot.projectLink}
+                                </a>
+                              </p>
+                            )}
                             {slot.category && <p>카테고리: {categoryLabels[slot.category]}</p>}
                           </div>
                         </CardContent>
@@ -389,6 +406,17 @@ export default function Home() {
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 data-testid="input-project-name"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="projectLink">프로젝트 링크</Label>
+              <Input
+                id="projectLink"
+                placeholder="프로젝트 URL을 입력해주세요 (예: https://...)"
+                value={projectLink}
+                onChange={(e) => setProjectLink(e.target.value)}
+                data-testid="input-project-link"
               />
             </div>
 
@@ -484,6 +512,22 @@ export default function Home() {
                       <div>
                         <Label className="text-muted-foreground">프로젝트</Label>
                         <p className="font-medium">{selectedSlot.pid}</p>
+                      </div>
+                    )}
+                    {selectedSlot.projectLink && (
+                      <div>
+                        <Label className="text-muted-foreground">프로젝트 링크</Label>
+                        <p className="font-medium">
+                          <a 
+                            href={selectedSlot.projectLink} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="text-primary hover:underline"
+                            data-testid="link-detail-project"
+                          >
+                            {selectedSlot.projectLink}
+                          </a>
+                        </p>
                       </div>
                     )}
                     {selectedSlot.category && (

@@ -57,6 +57,7 @@ function getBookableStartDate(): Date {
 export default function SmartBookingPage() {
   const [step, setStep] = useState(1);
   const [projectName, setProjectName] = useState("");
+  const [projectLink, setProjectLink] = useState("");
   const [comingSoonDate, setComingSoonDate] = useState<Date>();
   const [fundingStartDate, setFundingStartDate] = useState<Date>();
   const [fundingEndDate, setFundingEndDate] = useState<Date>();
@@ -98,7 +99,7 @@ export default function SmartBookingPage() {
   });
 
   const reserveMutation = useMutation({
-    mutationFn: async (data: { slotId: string; pid?: string; category?: Category; outreachPackage?: string; requesterId?: string }) => {
+    mutationFn: async (data: { slotId: string; pid?: string; projectLink?: string; category?: Category; outreachPackage?: string; requesterId?: string }) => {
       return apiRequest("POST", "/api/slots/reserve", data);
     },
     onSuccess: () => {
@@ -257,6 +258,7 @@ export default function SmartBookingPage() {
       requestedBy: string;
       reason?: string;
       pid?: string;
+      projectLink?: string;
       category?: Category;
       outreachPackage?: string;
       requesterId?: string;
@@ -307,6 +309,7 @@ export default function SmartBookingPage() {
         await reserveMutation.mutateAsync({
           slotId: slot.id,
           pid: projectName || undefined,
+          projectLink: projectLink || undefined,
           category: category || undefined,
           outreachPackage: outreachPackage || undefined,
           requesterId: requesterId || undefined,
@@ -327,6 +330,7 @@ export default function SmartBookingPage() {
           requestedBy: requesterName,
           reason: "스마트 예약에서 추가구좌 신청",
           pid: projectName || undefined,
+          projectLink: projectLink || undefined,
           category: category || undefined,
           outreachPackage: outreachPackage || undefined,
           requesterId: requesterId || undefined,
@@ -442,6 +446,16 @@ export default function SmartBookingPage() {
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 data-testid="input-project-name"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>프로젝트 링크</Label>
+              <Input
+                placeholder="프로젝트 URL을 입력해주세요 (예: https://...)"
+                value={projectLink}
+                onChange={(e) => setProjectLink(e.target.value)}
+                data-testid="input-project-link"
               />
             </div>
 
@@ -984,6 +998,7 @@ export default function SmartBookingPage() {
                   setFundingStartDate(undefined);
                   setFundingEndDate(undefined);
                   setProjectName("");
+                  setProjectLink("");
                   setCategory("");
                   setOutreachPackage("");
                   setRequesterId("");

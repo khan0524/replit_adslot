@@ -47,6 +47,7 @@ export default function RequestPage() {
       requestedBy: "",
       reason: "",
       pid: "",
+      projectLink: "",
       category: undefined,
       outreachPackage: undefined,
       requesterId: undefined,
@@ -282,6 +283,20 @@ export default function RequestPage() {
                       <FormLabel>프로젝트 이름 *</FormLabel>
                       <FormControl>
                         <Input placeholder="예: 신년 보드게임 프로젝트" {...field} data-testid="input-project-name" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="projectLink"
+                  render={({ field }) => (
+                    <FormItem className="md:col-span-2">
+                      <FormLabel>프로젝트 링크</FormLabel>
+                      <FormControl>
+                        <Input placeholder="프로젝트 URL을 입력해주세요 (예: https://...)" {...field} data-testid="input-project-link" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
