@@ -265,7 +265,12 @@ export async function registerRoutes(
         date: request.requestedDate,
         slotNumber: maxSlotNumber + 1,
         isAdditional: true,
-        status: "available",
+        status: "reserved",
+        reservedAt: new Date().toISOString(),
+        pid: request.pid,
+        category: request.category,
+        outreachPackage: request.outreachPackage,
+        requesterId: request.requesterId,
       });
       
       res.json({ request: await storage.getAdditionalRequestById(id), slot: newSlot });
@@ -293,6 +298,41 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error rejecting request:", error);
       res.status(500).json({ error: "Failed to reject request" });
+    }
+  });
+
+  app.patch("/api/additional-requests/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { slotType, requestedDate } = req.body;
+      
+      const request = await storage.getAdditionalRequestById(id);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      
+      if (request.status !== "pending") {
+        return res.status(400).json({ error: "Can only modify pending requests" });
+      }
+
+      const validSlotTypes = ["weekly_main_promo", "app_main_popup", "app_push", "coming_soon_list", "home_list", "sns_instagram", "sns_twitter"];
+      if (slotType && !validSlotTypes.includes(slotType)) {
+        return res.status(400).json({ error: "Invalid slot type" });
+      }
+
+      if (requestedDate && !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+        return res.status(400).json({ error: "Invalid date format (YYYY-MM-DD)" });
+      }
+      
+      const updatedRequest = await storage.updateAdditionalRequest(id, {
+        slotType: slotType || request.slotType,
+        requestedDate: requestedDate || request.requestedDate,
+      });
+      
+      res.json(updatedRequest);
+    } catch (error) {
+      console.error("Error updating additional request:", error);
+      res.status(500).json({ error: "Failed to update request" });
     }
   });
 

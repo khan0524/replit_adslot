@@ -24,6 +24,7 @@ export default function AdminRequestsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/additional-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/additional-requests/all"] });
       queryClient.invalidateQueries({ queryKey: ["/api/slots"] });
       toast({
         title: "승인 완료",
@@ -45,6 +46,7 @@ export default function AdminRequestsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/additional-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/additional-requests/all"] });
       toast({
         title: "거절 완료",
         description: "추가구좌 신청이 거절되었습니다.",

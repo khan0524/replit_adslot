@@ -25,10 +25,13 @@ import {
   categoryLabels,
   categories,
   outreachPackages,
+  getSlotPolicy,
   type AdditionalSlotRequest,
   type InsertAdditionalSlotRequest,
   type Requester,
+  type SlotType,
 } from "@shared/schema";
+import { getDay } from "date-fns";
 
 export default function RequestPage() {
   const [selectedDate, setSelectedDate] = useState<Date>();
@@ -197,11 +200,20 @@ export default function RequestPage() {
                                 field.onChange(format(date, "yyyy-MM-dd"));
                               }
                             }}
-                            disabled={(date) => date < new Date()}
+                            disabled={(date) => {
+                              if (date < new Date()) return true;
+                              const slotType = form.getValues("slotType") as SlotType | undefined;
+                              if (slotType) {
+                                const dayOfWeek = getDay(date);
+                                return getSlotPolicy(slotType, dayOfWeek) === 0;
+                              }
+                              return false;
+                            }}
                             initialFocus
                           />
                         </PopoverContent>
                       </Popover>
+                      <FormDescription>슬롯 유형을 먼저 선택하면 가능한 날짜만 표시됩니다.</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -243,7 +255,15 @@ export default function RequestPage() {
                                 field.onChange(format(date, "yyyy-MM-dd"));
                               }
                             }}
-                            disabled={(date) => date < new Date()}
+                            disabled={(date) => {
+                              if (date < new Date()) return true;
+                              const slotType = form.getValues("slotType") as SlotType | undefined;
+                              if (slotType) {
+                                const dayOfWeek = getDay(date);
+                                return getSlotPolicy(slotType, dayOfWeek) === 0;
+                              }
+                              return false;
+                            }}
                             initialFocus
                           />
                         </PopoverContent>

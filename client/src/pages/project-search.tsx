@@ -24,7 +24,9 @@ import {
   slotTypes,
   SlotType,
   Category,
+  getSlotPolicy,
 } from "@shared/schema";
+import { getDay } from "date-fns";
 
 export default function ProjectSearchPage() {
   const [searchTerm, setSearchTerm] = useState("");
@@ -33,6 +35,9 @@ export default function ProjectSearchPage() {
   const [editingSlot, setEditingSlot] = useState<PromoSlot | null>(null);
   const [editSlotType, setEditSlotType] = useState<SlotType | "">("");
   const [editDate, setEditDate] = useState<Date | undefined>(undefined);
+  const [editingRequest, setEditingRequest] = useState<AdditionalSlotRequest | null>(null);
+  const [editRequestSlotType, setEditRequestSlotType] = useState<SlotType | "">("");
+  const [editRequestDate, setEditRequestDate] = useState<Date | undefined>(undefined);
   const { toast } = useToast();
 
   const { data: allSlots, isLoading: slotsLoading } = useQuery<PromoSlot[]>({
@@ -80,6 +85,20 @@ export default function ProjectSearchPage() {
     },
     onError: () => {
       toast({ title: "취소 실패", description: "신청 취소에 실패했습니다.", variant: "destructive" });
+    },
+  });
+
+  const updateRequestMutation = useMutation({
+    mutationFn: async ({ requestId, slotType, requestedDate }: { requestId: string; slotType: SlotType; requestedDate: string }) => {
+      return apiRequest("PATCH", `/api/additional-requests/${requestId}`, { slotType, requestedDate });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/additional-requests"] });
+      setEditingRequest(null);
+      toast({ title: "수정 완료", description: "추가구좌 신청이 수정되었습니다." });
+    },
+    onError: () => {
+      toast({ title: "수정 실패", description: "신청 수정에 실패했습니다.", variant: "destructive" });
     },
   });
 
@@ -146,6 +165,21 @@ export default function ProjectSearchPage() {
       slotId: editingSlot.id,
       slotType: editSlotType as SlotType,
       date: format(editDate, "yyyy-MM-dd"),
+    });
+  };
+
+  const handleEditRequest = (request: AdditionalSlotRequest) => {
+    setEditingRequest(request);
+    setEditRequestSlotType(request.slotType);
+    setEditRequestDate(new Date(request.requestedDate));
+  };
+
+  const handleSaveRequestEdit = () => {
+    if (!editingRequest || !editRequestSlotType || !editRequestDate) return;
+    updateRequestMutation.mutate({
+      requestId: editingRequest.id,
+      slotType: editRequestSlotType as SlotType,
+      requestedDate: format(editRequestDate, "yyyy-MM-dd"),
     });
   };
 
@@ -320,16 +354,25 @@ export default function ProjectSearchPage() {
                         )}
                       </div>
                       {req.status === "pending" && (
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => cancelRequestMutation.mutate(req.id)}
-                          disabled={cancelRequestMutation.isPending}
-                          data-testid={`button-cancel-request-${req.id}`}
-                        >
-                          <X className="h-4 w-4 mr-1" />
-                          취소
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleEditRequest(req)}
+                            data-testid={`button-edit-request-${req.id}`}
+                          >
+                            <Edit2 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => cancelRequestMutation.mutate(req.id)}
+                            disabled={cancelRequestMutation.isPending}
+                            data-testid={`button-cancel-request-${req.id}`}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
                       )}
                     </div>
                   ))}
@@ -383,7 +426,14 @@ export default function ProjectSearchPage() {
                     mode="single"
                     selected={editDate}
                     onSelect={setEditDate}
-                    disabled={(date) => date < new Date()}
+                    disabled={(date) => {
+                      if (date < new Date()) return true;
+                      if (editSlotType) {
+                        const dayOfWeek = getDay(date);
+                        return getSlotPolicy(editSlotType as SlotType, dayOfWeek) === 0;
+                      }
+                      return false;
+                    }}
                     initialFocus
                   />
                 </PopoverContent>
@@ -400,6 +450,74 @@ export default function ProjectSearchPage() {
               data-testid="button-save-edit"
             >
               {updateSlotMutation.isPending ? "저장 중..." : "저장"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editingRequest} onOpenChange={(open) => !open && setEditingRequest(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>추가구좌 신청 수정</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>슬롯 타입</Label>
+              <Select value={editRequestSlotType} onValueChange={(v) => setEditRequestSlotType(v as SlotType)}>
+                <SelectTrigger data-testid="select-edit-request-slot-type">
+                  <SelectValue placeholder="슬롯 타입 선택" />
+                </SelectTrigger>
+                <SelectContent>
+                  {slotTypes.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {slotTypeLabels[type]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>희망일</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn("w-full justify-start text-left font-normal", !editRequestDate && "text-muted-foreground")}
+                    data-testid="button-edit-request-date"
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {editRequestDate ? format(editRequestDate, "yyyy년 M월 d일", { locale: ko }) : "날짜 선택"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={editRequestDate}
+                    onSelect={setEditRequestDate}
+                    disabled={(date) => {
+                      if (date < new Date()) return true;
+                      if (editRequestSlotType) {
+                        const dayOfWeek = getDay(date);
+                        return getSlotPolicy(editRequestSlotType as SlotType, dayOfWeek) === 0;
+                      }
+                      return false;
+                    }}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingRequest(null)}>
+              취소
+            </Button>
+            <Button
+              onClick={handleSaveRequestEdit}
+              disabled={updateRequestMutation.isPending || !editRequestSlotType || !editRequestDate}
+              data-testid="button-save-request-edit"
+            >
+              {updateRequestMutation.isPending ? "저장 중..." : "저장"}
             </Button>
           </DialogFooter>
         </DialogContent>

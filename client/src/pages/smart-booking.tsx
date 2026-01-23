@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import type { PromoSlot, SlotType, Category, Requester } from "@shared/schema";
-import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages } from "@shared/schema";
+import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages, getSlotPolicy } from "@shared/schema";
 
 interface AdditionalSlotRequest {
   id: string;
@@ -627,7 +627,11 @@ export default function SmartBookingPage() {
                               mode="single"
                               selected={rec.date}
                               onSelect={(d) => d && handleUpdateEditableRecommendation(rec.id, "date", d)}
-                              disabled={(date) => isBefore(date, bookableStart)}
+                              disabled={(date) => {
+                                if (isBefore(date, bookableStart)) return true;
+                                const dayOfWeek = getDay(date);
+                                return getSlotPolicy(rec.slotType, dayOfWeek) === 0;
+                              }}
                               initialFocus
                               components={{
                                 DayContent: ({ date }) => {
@@ -729,7 +733,14 @@ export default function SmartBookingPage() {
                               mode="single"
                               selected={req.date}
                               onSelect={(d) => handleUpdateAdditionalRequest(req.id, "date", d)}
-                              disabled={(date) => isBefore(date, bookableStart)}
+                              disabled={(date) => {
+                                if (isBefore(date, bookableStart)) return true;
+                                if (req.slotType) {
+                                  const dayOfWeek = getDay(date);
+                                  return getSlotPolicy(req.slotType as SlotType, dayOfWeek) === 0;
+                                }
+                                return false;
+                              }}
                               initialFocus
                               components={{
                                 DayContent: ({ date }) => {

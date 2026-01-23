@@ -181,6 +181,8 @@ export interface AdditionalSlotRequest {
   scheduledOpenDate?: string;
   fundingStartDate?: string;
   fundingEndDate?: string;
+  teamName?: string;
+  campaignName?: string;
 }
 
 export const additionalSlotRequestSchema = z.object({
@@ -193,6 +195,8 @@ export const additionalSlotRequestSchema = z.object({
   category: z.enum(categories).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),
+  teamName: z.string().optional(),
+  campaignName: z.string().optional(),
 });
 
 export type InsertAdditionalSlotRequest = z.infer<typeof additionalSlotRequestSchema>;
