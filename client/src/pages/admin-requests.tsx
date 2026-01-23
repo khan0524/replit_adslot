@@ -1,18 +1,31 @@
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { format, getDay, isBefore, startOfDay, addDays } from "date-fns";
 import { ko } from "date-fns/locale";
-import { ClipboardList, CheckCircle, XCircle, Clock } from "lucide-react";
+import { ClipboardList, CheckCircle, XCircle, Clock, Pencil, CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { slotTypeLabels, type AdditionalSlotRequest } from "@shared/schema";
+import { slotTypeLabels, slotTypes, getSlotPolicy, type AdditionalSlotRequest, type SlotType } from "@shared/schema";
+import { cn } from "@/lib/utils";
 
 export default function AdminRequestsPage() {
   const { toast } = useToast();
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingRequest, setEditingRequest] = useState<AdditionalSlotRequest | null>(null);
+  const [editSlotType, setEditSlotType] = useState<SlotType | "">("");
+  const [editDate, setEditDate] = useState<Date | undefined>(undefined);
+
+  const bookableStart = startOfDay(addDays(new Date(), 1));
 
   const { data: requests, isLoading } = useQuery<AdditionalSlotRequest[]>({
     queryKey: ["/api/additional-requests/all"],
@@ -60,6 +73,45 @@ export default function AdminRequestsPage() {
       });
     },
   });
+
+  const editMutation = useMutation({
+    mutationFn: async ({ id, slotType, requestedDate }: { id: string; slotType: SlotType; requestedDate: string }) => {
+      return apiRequest("PATCH", `/api/additional-requests/${id}`, { slotType, requestedDate });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/additional-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/additional-requests/all"] });
+      setEditDialogOpen(false);
+      setEditingRequest(null);
+      toast({
+        title: "수정 완료",
+        description: "추가구좌 신청이 수정되었습니다.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "수정 실패",
+        description: "추가구좌 수정에 실패했습니다.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleOpenEditDialog = (request: AdditionalSlotRequest) => {
+    setEditingRequest(request);
+    setEditSlotType(request.slotType);
+    setEditDate(new Date(request.requestedDate));
+    setEditDialogOpen(true);
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingRequest || !editSlotType || !editDate) return;
+    editMutation.mutate({
+      id: editingRequest.id,
+      slotType: editSlotType,
+      requestedDate: format(editDate, "yyyy-MM-dd"),
+    });
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -123,6 +175,14 @@ export default function AdminRequestsPage() {
           </div>
           {request.status === "pending" && (
             <div className="flex gap-2 justify-end">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => handleOpenEditDialog(request)}
+                data-testid={`button-edit-${request.id}`}
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
               <Button
                 variant="outline"
                 onClick={() => rejectMutation.mutate(request.id)}
@@ -205,6 +265,86 @@ export default function AdminRequestsPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>추가구좌 신청 수정</DialogTitle>
+            <DialogDescription>
+              구좌 타입과 희망일을 변경할 수 있습니다.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>구좌 타입</Label>
+              <Select
+                value={editSlotType}
+                onValueChange={(v) => {
+                  setEditSlotType(v as SlotType);
+                  setEditDate(undefined);
+                }}
+              >
+                <SelectTrigger data-testid="select-edit-slot-type">
+                  <SelectValue placeholder="구좌 타입 선택" />
+                </SelectTrigger>
+                <SelectContent>
+                  {slotTypes.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {slotTypeLabels[type]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>희망일</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !editDate && "text-muted-foreground"
+                    )}
+                    data-testid="button-edit-date"
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {editDate ? format(editDate, "yyyy년 M월 d일 (E)", { locale: ko }) : "날짜 선택"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0">
+                  <Calendar
+                    mode="single"
+                    selected={editDate}
+                    onSelect={setEditDate}
+                    disabled={(date) => {
+                      if (isBefore(date, bookableStart)) return true;
+                      if (editSlotType) {
+                        const dayOfWeek = getDay(date);
+                        return getSlotPolicy(editSlotType, dayOfWeek) === 0;
+                      }
+                      return false;
+                    }}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+              취소
+            </Button>
+            <Button
+              onClick={handleSaveEdit}
+              disabled={!editSlotType || !editDate || editMutation.isPending}
+              data-testid="button-save-edit"
+            >
+              {editMutation.isPending ? "저장 중..." : "저장"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
