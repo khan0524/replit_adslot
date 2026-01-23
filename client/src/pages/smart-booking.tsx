@@ -317,13 +317,14 @@ export default function SmartBookingPage() {
       }
     }
 
+    const requesterName = requesters?.find(r => r.id.toString() === requesterId)?.name || "스마트 예약";
     for (const req of validAdditionalRequests) {
       if (!req.slotType || !req.date) continue;
       try {
         await additionalRequestMutation.mutateAsync({
           slotType: req.slotType as SlotType,
           requestedDate: format(req.date, "yyyy-MM-dd"),
-          requestedBy: projectName || "스마트 예약",
+          requestedBy: requesterName,
           reason: "스마트 예약에서 추가구좌 신청",
           pid: projectName || undefined,
           category: category || undefined,

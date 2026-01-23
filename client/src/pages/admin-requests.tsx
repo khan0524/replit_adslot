@@ -152,24 +152,26 @@ export default function AdminRequestsPage() {
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-lg">
-                  {slotTypeLabels[request.slotType]}
+                  {request.pid || "프로젝트 미지정"}
                 </span>
                 {getStatusBadge(request.status)}
               </div>
               <p className="text-sm">
+                <span className="text-muted-foreground">구좌:</span>{" "}
+                {slotTypeLabels[request.slotType]}
+              </p>
+              <p className="text-sm">
                 <span className="text-muted-foreground">희망일:</span>{" "}
                 {format(new Date(request.requestedDate), "yyyy년 M월 d일 (E)", { locale: ko })}
               </p>
-              <p className="text-sm">
-                <span className="text-muted-foreground">캠페인:</span> {request.campaignName}
-              </p>
-              <p className="text-sm">
-                <span className="text-muted-foreground">사유:</span> {request.reason}
-              </p>
+              {request.reason && (
+                <p className="text-sm">
+                  <span className="text-muted-foreground">사유:</span> {request.reason}
+                </p>
+              )}
             </div>
             <div className="text-right text-sm text-muted-foreground">
               <p>신청자: {request.requestedBy}</p>
-              <p>팀: {request.teamName}</p>
               <p>{format(new Date(request.createdAt), "yyyy.MM.dd HH:mm")}</p>
             </div>
           </div>
