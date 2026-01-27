@@ -574,11 +574,15 @@ export default function SmartBookingPage() {
       )}
 
       {step === 2 && (
+        <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>추천 슬롯</CardTitle>
+            <div className="flex items-center gap-2">
+              <Badge variant="default" className="text-xs">기본구좌</Badge>
+              <CardTitle>추천 슬롯</CardTitle>
+            </div>
             <CardDescription>
-              입력한 일정을 기반으로 최적의 슬롯을 추천해드립니다. 슬롯 타입과 날짜를 수정하거나 삭제할 수 있습니다.
+              입력한 일정을 기반으로 추천된 슬롯입니다. 잔여 구좌가 있으면 <strong>바로 예약</strong>됩니다.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -682,131 +686,152 @@ export default function SmartBookingPage() {
                 ))}
               </>
             )}
-
-            <div className="border-t pt-4 mt-4">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h4 className="font-medium">추가구좌 신청</h4>
-                  <p className="text-sm text-muted-foreground">추천 슬롯 외에 추가로 필요한 구좌가 있다면 신청하세요.</p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleAddAdditionalRequest}
-                  data-testid="button-add-additional-request"
-                >
-                  <Plus className="h-4 w-4 mr-1" />
-                  추가
-                </Button>
-              </div>
-              
-              {additionalRequests.length > 0 && (
-                <div className="space-y-3">
-                  {additionalRequests.map((req) => (
-                    <div key={req.id} className="border rounded-md p-3 flex items-center gap-3">
-                      <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <Select
-                          value={req.slotType}
-                          onValueChange={(v) => handleUpdateAdditionalRequest(req.id, "slotType", v as SlotType)}
-                        >
-                          <SelectTrigger data-testid={`select-additional-slot-type-${req.id}`}>
-                            <SelectValue placeholder="구좌 선택" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {slotTypes.map((type) => (
-                              <SelectItem key={type} value={type}>{slotTypeLabels[type]}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <Button
-                              variant="outline"
-                              className={cn("w-full justify-start text-left font-normal", !req.date && "text-muted-foreground")}
-                              data-testid={`button-additional-date-${req.id}`}
-                            >
-                              <CalendarIcon className="mr-2 h-4 w-4" />
-                              {req.date ? (
-                                <span className="flex items-center gap-2">
-                                  {format(req.date, "yyyy-MM-dd")}
-                                  {req.slotType && (
-                                    <span className={cn(
-                                      "text-xs",
-                                      getAvailableSlotCount(req.slotType, req.date) > 0 
-                                        ? "text-green-600 dark:text-green-400" 
-                                        : "text-orange-600 dark:text-orange-400"
-                                    )}>
-                                      {getSlotAvailabilityInfo(req.slotType, req.date)}
-                                    </span>
-                                  )}
-                                </span>
-                              ) : "날짜 선택"}
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-auto p-0">
-                            <Calendar
-                              mode="single"
-                              selected={req.date}
-                              onSelect={(d) => handleUpdateAdditionalRequest(req.id, "date", d)}
-                              disabled={(date) => {
-                                if (isBefore(date, bookableStart)) return true;
-                                if (req.slotType) {
-                                  const dayOfWeek = getDay(date);
-                                  return getSlotPolicy(req.slotType as SlotType, dayOfWeek) === 0;
-                                }
-                                return false;
-                              }}
-                              initialFocus
-                              components={{
-                                DayContent: ({ date }) => {
-                                  const count = req.slotType ? getAvailableSlotCount(req.slotType, date) : -1;
-                                  return (
-                                    <div className="flex flex-col items-center">
-                                      <span>{date.getDate()}</span>
-                                      {count >= 0 && (
-                                        <span className={cn(
-                                          "text-[10px] leading-none",
-                                          count > 0 ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
-                                        )}>
-                                          {count > 0 ? count : "-"}
-                                        </span>
-                                      )}
-                                    </div>
-                                  );
-                                }
-                              }}
-                            />
-                          </PopoverContent>
-                        </Popover>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleRemoveAdditionalRequest(req.id)}
-                        data-testid={`button-remove-additional-${req.id}`}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-between pt-4">
-              <Button variant="outline" onClick={() => setStep(1)} data-testid="button-back-step-1">
-                이전
-              </Button>
-              <Button
-                onClick={() => setStep(3)}
-                disabled={!canProceedToStep3}
-                data-testid="button-next-step-3"
-              >
-                예약 정보 입력 <ChevronRight className="ml-2 h-4 w-4" />
-              </Button>
-            </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-xs">추가구좌</Badge>
+              <CardTitle>추가구좌 신청</CardTitle>
+            </div>
+            <CardDescription>
+              기본구좌 외에 추가로 필요한 구좌를 신청하세요. <strong>마케팅팀 승인 후</strong> 예약이 확정됩니다.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Alert>
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                추가구좌는 잔여 구좌와 관계없이 신청 가능합니다. 신청 후 마케팅팀에서 검토하여 승인/거절합니다.
+              </AlertDescription>
+            </Alert>
+            
+            <div className="flex justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleAddAdditionalRequest}
+                data-testid="button-add-additional-request"
+              >
+                <Plus className="h-4 w-4 mr-1" />
+                추가구좌 신청 추가
+              </Button>
+            </div>
+              
+            {additionalRequests.length > 0 && (
+              <div className="space-y-3">
+                {additionalRequests.map((req) => (
+                  <div key={req.id} className="border rounded-md p-3 flex items-center gap-3">
+                    <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <Select
+                        value={req.slotType}
+                        onValueChange={(v) => handleUpdateAdditionalRequest(req.id, "slotType", v as SlotType)}
+                      >
+                        <SelectTrigger data-testid={`select-additional-slot-type-${req.id}`}>
+                          <SelectValue placeholder="구좌 선택" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {slotTypes.map((type) => (
+                            <SelectItem key={type} value={type}>{slotTypeLabels[type]}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn("w-full justify-start text-left font-normal", !req.date && "text-muted-foreground")}
+                            data-testid={`button-additional-date-${req.id}`}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {req.date ? (
+                              <span className="flex items-center gap-2">
+                                {format(req.date, "yyyy-MM-dd")}
+                                {req.slotType && (
+                                  <span className={cn(
+                                    "text-xs",
+                                    getAvailableSlotCount(req.slotType, req.date) > 0 
+                                      ? "text-green-600 dark:text-green-400" 
+                                      : "text-orange-600 dark:text-orange-400"
+                                  )}>
+                                    {getSlotAvailabilityInfo(req.slotType, req.date)}
+                                  </span>
+                                )}
+                              </span>
+                            ) : "날짜 선택"}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                          <Calendar
+                            mode="single"
+                            selected={req.date}
+                            onSelect={(d) => handleUpdateAdditionalRequest(req.id, "date", d)}
+                            disabled={(date) => {
+                              if (isBefore(date, bookableStart)) return true;
+                              if (req.slotType) {
+                                const dayOfWeek = getDay(date);
+                                return getSlotPolicy(req.slotType as SlotType, dayOfWeek) === 0;
+                              }
+                              return false;
+                            }}
+                            initialFocus
+                            components={{
+                              DayContent: ({ date }) => {
+                                const count = req.slotType ? getAvailableSlotCount(req.slotType, date) : -1;
+                                return (
+                                  <div className="flex flex-col items-center">
+                                    <span>{date.getDate()}</span>
+                                    {count >= 0 && (
+                                      <span className={cn(
+                                        "text-[10px] leading-none",
+                                        count > 0 ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                                      )}>
+                                        {count > 0 ? count : "-"}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              }
+                            }}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleRemoveAdditionalRequest(req.id)}
+                      data-testid={`button-remove-additional-${req.id}`}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {additionalRequests.length === 0 && (
+              <p className="text-center py-4 text-muted-foreground">
+                추가구좌 신청이 없습니다. 필요하면 위 버튼을 눌러 추가하세요.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="flex justify-between">
+          <Button variant="outline" onClick={() => setStep(1)} data-testid="button-back-step-1">
+            이전
+          </Button>
+          <Button
+            onClick={() => setStep(3)}
+            disabled={!canProceedToStep3}
+            data-testid="button-next-step-3"
+          >
+            예약 정보 입력 <ChevronRight className="ml-2 h-4 w-4" />
+          </Button>
+        </div>
+        </div>
       )}
 
       {step === 3 && (
@@ -859,8 +884,11 @@ export default function SmartBookingPage() {
             </div>
 
             {selectedEditableCount > 0 && (
-              <div className="border rounded-md p-4 bg-muted/50">
-                <h4 className="font-medium mb-2">선택된 슬롯 (예약)</h4>
+              <div className="border rounded-md p-4 bg-primary/5">
+                <div className="flex items-center gap-2 mb-3">
+                  <Badge variant="default" className="text-xs">기본구좌</Badge>
+                  <h4 className="font-medium">바로 예약</h4>
+                </div>
                 <div className="space-y-2">
                   {activeEditableRecommendations.filter(r => r.isSelected).map((rec) => (
                     <div key={rec.id} className="flex items-center justify-between text-sm">
@@ -873,8 +901,12 @@ export default function SmartBookingPage() {
             )}
 
             {validAdditionalRequests.length > 0 && (
-              <div className="border rounded-md p-4 bg-muted/50">
-                <h4 className="font-medium mb-2">추가구좌 신청</h4>
+              <div className="border rounded-md p-4 bg-orange-50 dark:bg-orange-950/20">
+                <div className="flex items-center gap-2 mb-3">
+                  <Badge variant="outline" className="text-xs">추가구좌</Badge>
+                  <h4 className="font-medium">승인 대기</h4>
+                </div>
+                <p className="text-xs text-muted-foreground mb-2">마케팅팀 승인 후 예약이 확정됩니다.</p>
                 <div className="space-y-2">
                   {validAdditionalRequests.map((req) => (
                     <div key={req.id} className="flex items-center justify-between text-sm">
