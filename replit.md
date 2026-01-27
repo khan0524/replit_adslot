@@ -160,4 +160,5 @@ The app runs on port 5000. Use `npm run dev` to start.
 
 ## Notes
 - PID API integration is prepared as a placeholder - awaiting external API endpoint URL and response format from backend team
-- Default slots are auto-generated for current and next month on server startup
+- Default slots are auto-generated for 6 months (current month + 5 months) on server startup
+- Admin slot management page is for creating additional slots only; base slots are auto-generated
