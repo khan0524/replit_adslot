@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth, addMonths, subMonths } from "date-fns";
 import { ko } from "date-fns/locale";
-import { Settings, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { Settings, ChevronLeft, ChevronRight, Trash2, Pencil, X, CalendarIcon, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,14 +10,29 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { slotTypeLabels, type PromoSlot } from "@shared/schema";
+import { cn } from "@/lib/utils";
+import { slotTypeLabels, slotTypes, categoryLabels, type PromoSlot, type SlotType, getSlotPolicy, type Category } from "@shared/schema";
+
+type FilterType = "all" | "reserved" | "available";
 
 export default function AdminSlotsPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [filterType, setFilterType] = useState<FilterType>("all");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [slotToDelete, setSlotToDelete] = useState<PromoSlot | null>(null);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [slotToCancel, setSlotToCancel] = useState<PromoSlot | null>(null);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [slotToEdit, setSlotToEdit] = useState<PromoSlot | null>(null);
+  const [editSlotType, setEditSlotType] = useState<SlotType | "">("");
+  const [editDate, setEditDate] = useState<Date | undefined>();
   const { toast } = useToast();
 
   const monthStart = startOfMonth(currentMonth);
@@ -53,7 +68,93 @@ export default function AdminSlotsPage() {
     },
   });
 
-  const groupedSlots = slots?.reduce((acc, slot) => {
+  const cancelReservationMutation = useMutation({
+    mutationFn: async (slotId: string) => {
+      return apiRequest("POST", `/api/slots/${slotId}/cancel`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ predicate: (query) => 
+        typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/api/slots')
+      });
+      setCancelConfirmOpen(false);
+      setSlotToCancel(null);
+      toast({
+        title: "예약 취소 완료",
+        description: "슬롯 예약이 취소되었습니다.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "취소 실패",
+        description: "예약 취소에 실패했습니다.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateSlotMutation = useMutation({
+    mutationFn: async (data: { slotId: string; slotType?: SlotType; date?: string }) => {
+      return apiRequest("PATCH", `/api/slots/${data.slotId}`, {
+        slotType: data.slotType,
+        date: data.date,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ predicate: (query) => 
+        typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/api/slots')
+      });
+      setEditDialogOpen(false);
+      setSlotToEdit(null);
+      setEditSlotType("");
+      setEditDate(undefined);
+      toast({
+        title: "수정 완료",
+        description: "슬롯 정보가 수정되었습니다.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "수정 실패",
+        description: "슬롯 수정에 실패했습니다.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleEditClick = (slot: PromoSlot) => {
+    setSlotToEdit(slot);
+    setEditSlotType(slot.slotType);
+    setEditDate(new Date(slot.date));
+    setEditDialogOpen(true);
+  };
+
+  const handleEditSave = () => {
+    if (!slotToEdit || !editSlotType || !editDate) return;
+    updateSlotMutation.mutate({
+      slotId: slotToEdit.id,
+      slotType: editSlotType as SlotType,
+      date: format(editDate, "yyyy-MM-dd"),
+    });
+  };
+
+  const getRemainingSlots = (slotType: SlotType, date: Date): number => {
+    const dateStr = format(date, "yyyy-MM-dd");
+    const dayOfWeek = date.getDay();
+    const policy = getSlotPolicy(slotType, dayOfWeek);
+    const reserved = slots?.filter(
+      s => s.date === dateStr && s.slotType === slotType && !s.isAdditional
+    ).length || 0;
+    return Math.max(0, policy - reserved);
+  };
+
+  // Filter slots
+  const filteredSlots = slots?.filter(slot => {
+    if (filterType === "reserved") return slot.status === "reserved";
+    if (filterType === "available") return slot.status === "available";
+    return true;
+  });
+
+  const groupedSlots = filteredSlots?.reduce((acc, slot) => {
     const key = slot.date;
     if (!acc[key]) {
       acc[key] = [];
@@ -64,8 +165,12 @@ export default function AdminSlotsPage() {
 
   const sortedDates = Object.keys(groupedSlots).sort();
 
+  const reservedCount = slots?.filter(s => s.status === "reserved").length || 0;
+  const availableCount = slots?.filter(s => s.status === "available").length || 0;
+  const totalCount = slots?.length || 0;
+
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -73,7 +178,7 @@ export default function AdminSlotsPage() {
             슬롯 관리
           </h1>
           <p className="text-muted-foreground">
-            슬롯을 조회하고 관리할 수 있습니다. 기본 슬롯은 자동으로 생성됩니다.
+            예약된 슬롯을 조회, 수정, 취소할 수 있습니다.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -99,11 +204,27 @@ export default function AdminSlotsPage() {
         </div>
       </div>
 
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <Tabs value={filterType} onValueChange={(v) => setFilterType(v as FilterType)}>
+          <TabsList>
+            <TabsTrigger value="all" data-testid="tab-filter-all">
+              전체 ({totalCount})
+            </TabsTrigger>
+            <TabsTrigger value="reserved" data-testid="tab-filter-reserved">
+              예약됨 ({reservedCount})
+            </TabsTrigger>
+            <TabsTrigger value="available" data-testid="tab-filter-available">
+              예약가능 ({availableCount})
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitle>슬롯 목록</CardTitle>
           <CardDescription>
-            {format(currentMonth, "yyyy년 M월", { locale: ko })}의 전체 슬롯 목록입니다.
+            {format(currentMonth, "yyyy년 M월", { locale: ko })}의 {filterType === "all" ? "전체" : filterType === "reserved" ? "예약된" : "예약 가능한"} 슬롯 목록입니다.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -115,42 +236,49 @@ export default function AdminSlotsPage() {
             </div>
           ) : sortedDates.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
-              이 달에 생성된 슬롯이 없습니다.
+              {filterType === "reserved" ? "예약된 슬롯이 없습니다." : 
+               filterType === "available" ? "예약 가능한 슬롯이 없습니다." : 
+               "이 달에 생성된 슬롯이 없습니다."}
             </div>
           ) : (
-            <ScrollArea className="h-[500px]">
+            <ScrollArea className="h-[600px]">
               <div className="space-y-6 pr-4">
                 {sortedDates.map((date) => (
                   <div key={date}>
-                    <h3 className="font-semibold mb-3 sticky top-0 bg-card py-1">
+                    <h3 className="font-semibold mb-3 sticky top-0 bg-card py-1 z-10">
                       {format(new Date(date), "M월 d일 (E)", { locale: ko })}
                     </h3>
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>유형</TableHead>
-                          <TableHead>슬롯번호</TableHead>
-                          <TableHead>상태</TableHead>
-                          <TableHead>예약정보</TableHead>
-                          <TableHead className="w-[80px]">관리</TableHead>
+                          <TableHead className="w-[140px]">슬롯 유형</TableHead>
+                          <TableHead className="w-[80px]">구분</TableHead>
+                          <TableHead className="w-[80px]">상태</TableHead>
+                          <TableHead>프로젝트</TableHead>
+                          <TableHead>카테고리</TableHead>
+                          <TableHead className="w-[120px]">관리</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {groupedSlots[date]
-                          .sort((a, b) => a.slotType.localeCompare(b.slotType) || a.slotNumber - b.slotNumber)
+                          .sort((a, b) => {
+                            // Sort: reserved first, then by slot type
+                            if (a.status !== b.status) {
+                              return a.status === "reserved" ? -1 : 1;
+                            }
+                            return a.slotType.localeCompare(b.slotType) || a.slotNumber - b.slotNumber;
+                          })
                           .map((slot) => (
                           <TableRow key={slot.id} data-testid={`admin-slot-row-${slot.id}`}>
                             <TableCell>
-                              <div className="flex items-center gap-2">
-                                {slotTypeLabels[slot.slotType]}
-                                {slot.isAdditional && (
-                                  <Badge variant="outline" className="text-xs">
-                                    추가
-                                  </Badge>
-                                )}
-                              </div>
+                              <span className="font-medium">{slotTypeLabels[slot.slotType]}</span>
+                              <span className="text-muted-foreground ml-1">#{slot.slotNumber}</span>
                             </TableCell>
-                            <TableCell>#{slot.slotNumber}</TableCell>
+                            <TableCell>
+                              <Badge variant={slot.isAdditional ? "outline" : "secondary"} className="text-xs">
+                                {slot.isAdditional ? "추가" : "기본"}
+                              </Badge>
+                            </TableCell>
                             <TableCell>
                               <Badge
                                 variant={slot.status === "available" ? "default" : "secondary"}
@@ -159,27 +287,71 @@ export default function AdminSlotsPage() {
                               </Badge>
                             </TableCell>
                             <TableCell>
-                              {slot.status === "reserved" ? (
-                                <span className="text-sm text-muted-foreground">
-                                  {slot.teamName} - {slot.campaignName}
-                                </span>
+                              {slot.status === "reserved" && slot.pid ? (
+                                <div className="flex items-center gap-2">
+                                  <span className="font-medium">{slot.pid}</span>
+                                  {slot.projectLink && (
+                                    <a 
+                                      href={slot.projectLink} 
+                                      target="_blank" 
+                                      rel="noopener noreferrer"
+                                      className="text-primary hover:underline"
+                                      data-testid={`link-project-${slot.id}`}
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                  )}
+                                </div>
                               ) : (
-                                "-"
+                                <span className="text-muted-foreground">-</span>
                               )}
                             </TableCell>
                             <TableCell>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => {
-                                  setSlotToDelete(slot);
-                                  setDeleteConfirmOpen(true);
-                                }}
-                                disabled={slot.status === "reserved"}
-                                data-testid={`button-delete-slot-${slot.id}`}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              {slot.status === "reserved" && slot.category ? (
+                                <span>{categoryLabels[slot.category as Category]}</span>
+                              ) : (
+                                <span className="text-muted-foreground">-</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-1">
+                                {slot.status === "reserved" && (
+                                  <>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      onClick={() => handleEditClick(slot)}
+                                      data-testid={`button-edit-slot-${slot.id}`}
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      onClick={() => {
+                                        setSlotToCancel(slot);
+                                        setCancelConfirmOpen(true);
+                                      }}
+                                      data-testid={`button-cancel-reservation-${slot.id}`}
+                                    >
+                                      <X className="h-4 w-4" />
+                                    </Button>
+                                  </>
+                                )}
+                                {slot.status === "available" && slot.isAdditional && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => {
+                                      setSlotToDelete(slot);
+                                      setDeleteConfirmOpen(true);
+                                    }}
+                                    data-testid={`button-delete-slot-${slot.id}`}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                )}
+                              </div>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -193,16 +365,17 @@ export default function AdminSlotsPage() {
         </CardContent>
       </Card>
 
+      {/* Delete Confirmation Dialog */}
       <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>슬롯 삭제</DialogTitle>
             <DialogDescription>
-              이 슬롯을 삭제하시겠습니까? 이 작업은 취소할 수 없습니다.
+              이 추가 슬롯을 삭제하시겠습니까? 이 작업은 취소할 수 없습니다.
             </DialogDescription>
           </DialogHeader>
           {slotToDelete && (
-            <div className="py-4">
+            <div className="py-4 space-y-2">
               <p>
                 <span className="text-muted-foreground">유형:</span>{" "}
                 {slotTypeLabels[slotToDelete.slotType]}
@@ -228,6 +401,141 @@ export default function AdminSlotsPage() {
               data-testid="button-confirm-delete"
             >
               {deleteSlotMutation.isPending ? "삭제 중..." : "삭제"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel Reservation Dialog */}
+      <Dialog open={cancelConfirmOpen} onOpenChange={setCancelConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>예약 취소</DialogTitle>
+            <DialogDescription>
+              이 슬롯의 예약을 취소하시겠습니까?
+            </DialogDescription>
+          </DialogHeader>
+          {slotToCancel && (
+            <div className="py-4 space-y-2">
+              <p>
+                <span className="text-muted-foreground">유형:</span>{" "}
+                {slotTypeLabels[slotToCancel.slotType]}
+              </p>
+              <p>
+                <span className="text-muted-foreground">날짜:</span>{" "}
+                {format(new Date(slotToCancel.date), "yyyy년 M월 d일", { locale: ko })}
+              </p>
+              {slotToCancel.pid && (
+                <p>
+                  <span className="text-muted-foreground">프로젝트:</span>{" "}
+                  {slotToCancel.pid}
+                </p>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setCancelConfirmOpen(false)}
+              data-testid="button-cancel-cancel"
+            >
+              닫기
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => slotToCancel && cancelReservationMutation.mutate(slotToCancel.id)}
+              disabled={cancelReservationMutation.isPending}
+              data-testid="button-confirm-cancel"
+            >
+              {cancelReservationMutation.isPending ? "취소 중..." : "예약 취소"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Slot Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>슬롯 수정</DialogTitle>
+            <DialogDescription>
+              슬롯 유형과 날짜를 변경할 수 있습니다.
+            </DialogDescription>
+          </DialogHeader>
+          {slotToEdit && (
+            <div className="py-4 space-y-4">
+              <div className="space-y-2">
+                <Label>프로젝트</Label>
+                <p className="text-sm font-medium">{slotToEdit.pid || "-"}</p>
+              </div>
+              <div className="space-y-2">
+                <Label>슬롯 유형</Label>
+                <Select value={editSlotType} onValueChange={(v) => setEditSlotType(v as SlotType)}>
+                  <SelectTrigger data-testid="select-edit-slot-type">
+                    <SelectValue placeholder="슬롯 유형 선택" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {slotTypes.map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {slotTypeLabels[type]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>날짜</Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        "w-full justify-start text-left font-normal",
+                        !editDate && "text-muted-foreground"
+                      )}
+                      data-testid="button-edit-date"
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {editDate ? format(editDate, "yyyy년 M월 d일", { locale: ko }) : "날짜 선택"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={editDate}
+                      onSelect={setEditDate}
+                      disabled={(date) => {
+                        if (!editSlotType) return false;
+                        const dayOfWeek = date.getDay();
+                        const policy = getSlotPolicy(editSlotType as SlotType, dayOfWeek);
+                        return policy === 0;
+                      }}
+                      initialFocus
+                    />
+                    {editSlotType && editDate && (
+                      <div className="p-3 border-t text-sm text-muted-foreground">
+                        잔여 구좌: {getRemainingSlots(editSlotType as SlotType, editDate)}개
+                      </div>
+                    )}
+                  </PopoverContent>
+                </Popover>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditDialogOpen(false)}
+              data-testid="button-cancel-edit"
+            >
+              취소
+            </Button>
+            <Button
+              onClick={handleEditSave}
+              disabled={updateSlotMutation.isPending || !editSlotType || !editDate}
+              data-testid="button-confirm-edit"
+            >
+              {updateSlotMutation.isPending ? "저장 중..." : "저장"}
             </Button>
           </DialogFooter>
         </DialogContent>
