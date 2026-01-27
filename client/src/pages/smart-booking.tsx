@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useSearch } from "wouter";
 import { format, addDays, isMonday, isFriday, isWednesday, isSunday, getDay, startOfWeek, endOfWeek, addWeeks, isBefore, isAfter, isSameDay, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
 import { CalendarIcon, Sparkles, AlertTriangle, CheckCircle, Clock, ChevronRight, Plus, Trash2, Copy, Check } from "lucide-react";
@@ -55,6 +56,7 @@ function getBookableStartDate(): Date {
 }
 
 export default function SmartBookingPage() {
+  const searchString = useSearch();
   const [step, setStep] = useState(1);
   const [projectName, setProjectName] = useState("");
   const [projectLink, setProjectLink] = useState("");
@@ -69,7 +71,25 @@ export default function SmartBookingPage() {
   const [recommendationsInitialized, setRecommendationsInitialized] = useState(false);
   const [completedBookings, setCompletedBookings] = useState<{reservations: Array<{slotType: SlotType; date: string}>; additionalRequests: Array<{slotType: SlotType; date: string}>; projectName: string} | null>(null);
   const [copied, setCopied] = useState(false);
+  const [urlParamsLoaded, setUrlParamsLoaded] = useState(false);
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (urlParamsLoaded) return;
+    const params = new URLSearchParams(searchString);
+    const projectParam = params.get("project");
+    const linkParam = params.get("link");
+    const categoryParam = params.get("category");
+    
+    if (projectParam) {
+      setProjectName(projectParam);
+      if (linkParam) setProjectLink(linkParam);
+      if (categoryParam && categories.includes(categoryParam as Category)) {
+        setCategory(categoryParam as Category);
+      }
+      setUrlParamsLoaded(true);
+    }
+  }, [searchString, urlParamsLoaded]);
 
   const nextThursday = getNextThursday();
   const bookableStart = getBookableStartDate();

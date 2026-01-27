@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
-import { Search, Copy, Check, X, Edit2, Calendar as CalendarIcon } from "lucide-react";
+import { Search, Copy, Check, X, Edit2, Calendar as CalendarIcon, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +40,7 @@ export default function ProjectSearchPage() {
   const [editRequestSlotType, setEditRequestSlotType] = useState<SlotType | "">("");
   const [editRequestDate, setEditRequestDate] = useState<Date | undefined>(undefined);
   const { toast } = useToast();
+  const [, navigate] = useLocation();
 
   const { data: projectSlots, isLoading: slotsLoading } = useQuery<PromoSlot[]>({
     queryKey: [`/api/slots/by-project?projectName=${encodeURIComponent(searchedProject)}`],
@@ -241,24 +243,40 @@ export default function ProjectSearchPage() {
             <h2 className="text-lg font-semibold">
               "{searchedProject}" 검색 결과
             </h2>
-            <Button
-              variant="outline"
-              onClick={handleCopy}
-              disabled={filteredSlots.length === 0 && filteredRequests.length === 0}
-              data-testid="button-copy"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4 mr-2" />
-                  복사됨
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4 mr-2" />
-                  복사하기
-                </>
-              )}
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                onClick={() => {
+                  const firstSlot = filteredSlots[0];
+                  const params = new URLSearchParams();
+                  params.set("project", searchedProject);
+                  if (firstSlot?.projectLink) params.set("link", firstSlot.projectLink);
+                  if (firstSlot?.category) params.set("category", firstSlot.category);
+                  navigate(`/smart-booking?${params.toString()}`);
+                }}
+                data-testid="button-add-reservation"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                추가 예약
+              </Button>
+              <Button
+                variant="outline"
+                onClick={handleCopy}
+                disabled={filteredSlots.length === 0 && filteredRequests.length === 0}
+                data-testid="button-copy"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4 mr-2" />
+                    복사됨
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 mr-2" />
+                    복사하기
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
 
           <Card>
