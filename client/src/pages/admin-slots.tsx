@@ -24,7 +24,7 @@ type FilterType = "all" | "reserved" | "available";
 
 export default function AdminSlotsPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [filterType, setFilterType] = useState<FilterType>("all");
+  const [filterType, setFilterType] = useState<FilterType>("reserved");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [slotToDelete, setSlotToDelete] = useState<PromoSlot | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
