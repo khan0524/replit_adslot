@@ -41,6 +41,20 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/slots/by-project", async (req, res) => {
+    try {
+      const { projectName } = req.query;
+      if (!projectName || typeof projectName !== "string") {
+        return res.status(400).json({ error: "projectName parameter required" });
+      }
+      const slots = await storage.getSlotsByProject(projectName);
+      res.json(slots);
+    } catch (error) {
+      console.error("Error fetching slots by project:", error);
+      res.status(500).json({ error: "Failed to fetch slots by project" });
+    }
+  });
+
   app.post("/api/slots", async (req, res) => {
     try {
       const parsed = insertPromoSlotSchema.safeParse(req.body);

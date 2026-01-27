@@ -40,8 +40,9 @@ export default function ProjectSearchPage() {
   const [editRequestDate, setEditRequestDate] = useState<Date | undefined>(undefined);
   const { toast } = useToast();
 
-  const { data: allSlots, isLoading: slotsLoading } = useQuery<PromoSlot[]>({
-    queryKey: ["/api/slots"],
+  const { data: projectSlots, isLoading: slotsLoading } = useQuery<PromoSlot[]>({
+    queryKey: [`/api/slots/by-project?projectName=${encodeURIComponent(searchedProject)}`],
+    enabled: !!searchedProject,
   });
 
   const { data: allRequests, isLoading: requestsLoading } = useQuery<AdditionalSlotRequest[]>({
@@ -53,7 +54,9 @@ export default function ProjectSearchPage() {
       return apiRequest("POST", `/api/slots/${slotId}/cancel`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/slots"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/api/slots')
+      });
       toast({ title: "취소 완료", description: "예약이 취소되었습니다." });
     },
     onError: () => {
@@ -66,7 +69,9 @@ export default function ProjectSearchPage() {
       return apiRequest("PATCH", `/api/slots/${slotId}`, { slotType, date });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/slots"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/api/slots')
+      });
       setEditingSlot(null);
       toast({ title: "수정 완료", description: "예약이 수정되었습니다." });
     },
@@ -113,9 +118,7 @@ export default function ProjectSearchPage() {
     }
   };
 
-  const filteredSlots = allSlots?.filter(
-    (slot) => slot.status === "reserved" && slot.pid?.toLowerCase().includes(searchedProject.toLowerCase())
-  ) || [];
+  const filteredSlots = projectSlots || [];
 
   const filteredRequests = allRequests?.filter(
     (req) => req.pid?.toLowerCase().includes(searchedProject.toLowerCase())

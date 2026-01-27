@@ -24,6 +24,7 @@ import {
 
 export interface IStorage {
   getSlots(startDate: string, endDate: string): Promise<PromoSlot[]>;
+  getSlotsByProject(projectName: string): Promise<PromoSlot[]>;
   getSlotById(id: string): Promise<PromoSlot | undefined>;
   createSlot(slot: InsertPromoSlot): Promise<PromoSlot>;
   updateSlot(id: string, updates: Partial<PromoSlot>): Promise<PromoSlot | undefined>;
@@ -86,6 +87,14 @@ export class MemStorage implements IStorage {
     const slots = Array.from(this.slots.values());
     return slots.filter((slot) => {
       return slot.date >= startDate && slot.date <= endDate;
+    });
+  }
+
+  async getSlotsByProject(projectName: string): Promise<PromoSlot[]> {
+    const slots = Array.from(this.slots.values());
+    const searchTerm = projectName.toLowerCase();
+    return slots.filter((slot) => {
+      return slot.status === "reserved" && slot.pid && slot.pid.toLowerCase().includes(searchTerm);
     });
   }
 
