@@ -267,12 +267,12 @@ export default function AdminSlotsPage() {
             data-testid="input-search-project"
           />
         </div>
-        <Select value={slotTypeFilter} onValueChange={(v) => setSlotTypeFilter(v as SlotType | "")}>
+        <Select value={slotTypeFilter || "__all__"} onValueChange={(v) => setSlotTypeFilter(v === "__all__" ? "" : v as SlotType)}>
           <SelectTrigger className="w-[160px]" data-testid="select-slot-type-filter">
             <SelectValue placeholder="슬롯 유형" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">전체 유형</SelectItem>
+            <SelectItem value="__all__">전체 유형</SelectItem>
             {slotTypes.map((type) => (
               <SelectItem key={type} value={type}>
                 {slotTypeLabels[type]}
@@ -280,12 +280,12 @@ export default function AdminSlotsPage() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v as Category | "")}>
+        <Select value={categoryFilter || "__all__"} onValueChange={(v) => setCategoryFilter(v === "__all__" ? "" : v as Category)}>
           <SelectTrigger className="w-[180px]" data-testid="select-category-filter">
             <SelectValue placeholder="카테고리" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">전체 카테고리</SelectItem>
+            <SelectItem value="__all__">전체 카테고리</SelectItem>
             {categories.map((cat) => (
               <SelectItem key={cat} value={cat}>
                 {categoryLabels[cat]}
