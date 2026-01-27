@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth, addMonths, subMonths } from "date-fns";
 import { ko } from "date-fns/locale";
-import { Settings, Plus, ChevronLeft, ChevronRight, CalendarIcon, RefreshCw, Trash2 } from "lucide-react";
+import { Settings, Plus, ChevronLeft, ChevronRight, CalendarIcon, Trash2 } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,28 +54,6 @@ export default function AdminSlotsPage() {
 
   const { data: slots, isLoading } = useQuery<PromoSlot[]>({
     queryKey: [`/api/slots?startDate=${startDateStr}&endDate=${endDateStr}`],
-  });
-
-  const generateSlotsMutation = useMutation({
-    mutationFn: async (month: string) => {
-      return apiRequest("POST", `/api/slots/generate?month=${month}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ predicate: (query) => 
-        typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/api/slots')
-      });
-      toast({
-        title: "슬롯 생성 완료",
-        description: "기본 슬롯이 생성되었습니다.",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "생성 실패",
-        description: "슬롯 생성에 실패했습니다.",
-        variant: "destructive",
-      });
-    },
   });
 
   const addSlotMutation = useMutation({
@@ -150,7 +128,7 @@ export default function AdminSlotsPage() {
             슬롯 관리
           </h1>
           <p className="text-muted-foreground">
-            기본 슬롯을 생성하고 추가 슬롯을 관리할 수 있습니다.
+            추가 슬롯을 생성하고 관리할 수 있습니다. 기본 슬롯은 자동으로 생성됩니다.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -176,40 +154,14 @@ export default function AdminSlotsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-1">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <RefreshCw className="h-5 w-5" />
-              기본 슬롯 생성
-            </CardTitle>
-            <CardDescription>
-              선택한 월의 기본 슬롯을 정책에 따라 자동 생성합니다.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Button
-              className="w-full"
-              onClick={() => generateSlotsMutation.mutate(format(currentMonth, "yyyy-MM"))}
-              disabled={generateSlotsMutation.isPending}
-              data-testid="button-generate-slots"
-            >
-              {generateSlotsMutation.isPending ? "생성 중..." : `${format(currentMonth, "M월")} 기본 슬롯 생성`}
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              * 이미 존재하는 슬롯은 건너뜁니다.
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-2">
+      <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Plus className="h-5 w-5" />
               추가 슬롯 생성
             </CardTitle>
             <CardDescription>
-              수동으로 추가 슬롯을 생성합니다.
+              기본 슬롯 외에 추가 슬롯을 수동으로 생성합니다.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -311,8 +263,7 @@ export default function AdminSlotsPage() {
               </form>
             </Form>
           </CardContent>
-        </Card>
-      </div>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -331,8 +282,6 @@ export default function AdminSlotsPage() {
           ) : sortedDates.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               이 달에 생성된 슬롯이 없습니다.
-              <br />
-              위의 "기본 슬롯 생성" 버튼을 클릭하여 슬롯을 생성하세요.
             </div>
           ) : (
             <ScrollArea className="h-[500px]">

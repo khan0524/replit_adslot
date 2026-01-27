@@ -326,15 +326,18 @@ export class MemStorage implements IStorage {
 
 export const storage = new MemStorage();
 
-// Auto-generate slots for current and next month on startup
+// Auto-generate slots for current month + 5 more months (6 months total) on startup
 async function initializeDefaultSlots() {
   const now = new Date();
-  const currentMonth = format(now, "yyyy-MM");
-  const nextMonth = format(addMonths(now, 1), "yyyy-MM");
+  const months: string[] = [];
   
-  await storage.generateSlotsForMonth(currentMonth);
-  await storage.generateSlotsForMonth(nextMonth);
-  console.log(`[storage] Default slots generated for ${currentMonth} and ${nextMonth}`);
+  for (let i = 0; i < 6; i++) {
+    const month = format(addMonths(now, i), "yyyy-MM");
+    months.push(month);
+    await storage.generateSlotsForMonth(month);
+  }
+  
+  console.log(`[storage] Default slots generated for ${months.join(", ")}`);
 }
 
 initializeDefaultSlots().catch(console.error);
