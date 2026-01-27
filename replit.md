@@ -113,10 +113,9 @@
 │   ├── components/       # Reusable components
 │   ├── pages/            # Page components
 │   │   ├── home.tsx      # Main calendar view
-│   │   ├── request.tsx   # Additional slot request
 │   │   ├── smart-booking.tsx  # Smart booking wizard
 │   │   ├── project-search.tsx # Project search and management
-│   │   ├── admin-slots.tsx    # Admin slot management
+│   │   ├── admin-slots.tsx    # Admin slot management (view/delete only)
 │   │   ├── admin-requests.tsx # Admin request approval
 │   │   └── admin-people.tsx   # Requester/Manager management
 │   └── lib/              # Utilities

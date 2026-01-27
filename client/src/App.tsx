@@ -7,7 +7,6 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import Home from "@/pages/home";
-import RequestPage from "@/pages/request";
 import SmartBookingPage from "@/pages/smart-booking";
 import ProjectSearchPage from "@/pages/project-search";
 import AdminRequestsPage from "@/pages/admin-requests";
@@ -20,7 +19,6 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/smart-booking" component={SmartBookingPage} />
-      <Route path="/request" component={RequestPage} />
       <Route path="/project-search" component={ProjectSearchPage} />
       <Route path="/admin/requests" component={AdminRequestsPage} />
       <Route path="/admin/slots" component={AdminSlotsPage} />
