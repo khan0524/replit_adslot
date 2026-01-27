@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth, addMonths, subMonths } from "date-fns";
 import { ko } from "date-fns/locale";
-import { Settings, ChevronLeft, ChevronRight, Trash2, Pencil, X, CalendarIcon, ExternalLink } from "lucide-react";
+import { Settings, ChevronLeft, ChevronRight, Trash2, Pencil, X, CalendarIcon, ExternalLink, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,13 +18,16 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { slotTypeLabels, slotTypes, categoryLabels, type PromoSlot, type SlotType, getSlotPolicy, type Category, type Requester, type Manager } from "@shared/schema";
+import { slotTypeLabels, slotTypes, categoryLabels, categories, type PromoSlot, type SlotType, getSlotPolicy, type Category, type Requester, type Manager } from "@shared/schema";
 
 type FilterType = "all" | "reserved" | "available";
 
 export default function AdminSlotsPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [filterType, setFilterType] = useState<FilterType>("reserved");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<Category | "">("");
+  const [slotTypeFilter, setSlotTypeFilter] = useState<SlotType | "">("");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [slotToDelete, setSlotToDelete] = useState<PromoSlot | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
@@ -166,8 +170,23 @@ export default function AdminSlotsPage() {
 
   // Filter slots
   const filteredSlots = slots?.filter(slot => {
-    if (filterType === "reserved") return slot.status === "reserved";
-    if (filterType === "available") return slot.status === "available";
+    // Status filter
+    if (filterType === "reserved" && slot.status !== "reserved") return false;
+    if (filterType === "available" && slot.status !== "available") return false;
+    
+    // Project name search
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      const matchesPid = slot.pid?.toLowerCase().includes(query);
+      if (!matchesPid) return false;
+    }
+    
+    // Category filter
+    if (categoryFilter && slot.category !== categoryFilter) return false;
+    
+    // Slot type filter
+    if (slotTypeFilter && slot.slotType !== slotTypeFilter) return false;
+    
     return true;
   });
 
@@ -235,6 +254,59 @@ export default function AdminSlotsPage() {
             </TabsTrigger>
           </TabsList>
         </Tabs>
+      </div>
+
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="relative flex-1 min-w-[200px] max-w-[300px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="프로젝트명 검색..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9"
+            data-testid="input-search-project"
+          />
+        </div>
+        <Select value={slotTypeFilter} onValueChange={(v) => setSlotTypeFilter(v as SlotType | "")}>
+          <SelectTrigger className="w-[160px]" data-testid="select-slot-type-filter">
+            <SelectValue placeholder="슬롯 유형" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">전체 유형</SelectItem>
+            {slotTypes.map((type) => (
+              <SelectItem key={type} value={type}>
+                {slotTypeLabels[type]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v as Category | "")}>
+          <SelectTrigger className="w-[180px]" data-testid="select-category-filter">
+            <SelectValue placeholder="카테고리" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">전체 카테고리</SelectItem>
+            {categories.map((cat) => (
+              <SelectItem key={cat} value={cat}>
+                {categoryLabels[cat]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {(searchQuery || categoryFilter || slotTypeFilter) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSearchQuery("");
+              setCategoryFilter("");
+              setSlotTypeFilter("");
+            }}
+            data-testid="button-clear-filters"
+          >
+            필터 초기화
+          </Button>
+        )}
       </div>
 
       <Card>
