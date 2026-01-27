@@ -1,3 +1,5 @@
+import { pgTable, text, varchar, boolean, integer, timestamp } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Slot Types
@@ -58,103 +60,116 @@ export type PricingPlan = typeof pricingPlans[number];
 export const outreachPackages = ["FULL", "FOCUS", "GROWTH"] as const;
 export type OutreachPackage = typeof outreachPackages[number];
 
-// Requester (요청자) - manageable list
-export interface Requester {
-  id: string;
-  name: string;
-  active: boolean;
+// Days of week helper
+export const dayOfWeekKorean = ["일", "월", "화", "수", "목", "금", "토"];
+
+// Slot policy per day
+export function getSlotPolicy(slotType: SlotType, dayOfWeek: number): number {
+  switch (slotType) {
+    case "weekly_main_promo":
+      if (dayOfWeek === 1 || dayOfWeek === 5) return 4;
+      return 0;
+    case "app_main_popup":
+      if (dayOfWeek === 3) return 0;
+      return 1;
+    case "app_push":
+      if (dayOfWeek === 0) return 0;
+      return 1;
+    case "coming_soon_list":
+      if (dayOfWeek === 1 || dayOfWeek === 3 || dayOfWeek === 5) return 2;
+      return 0;
+    case "home_list":
+      if (dayOfWeek === 5) return 5;
+      return 0;
+    case "sns_instagram":
+    case "sns_twitter":
+      if (dayOfWeek >= 1 && dayOfWeek <= 5) return 1;
+      return 0;
+    default:
+      return 0;
+  }
 }
 
-export const insertRequesterSchema = z.object({
-  name: z.string().min(1, "이름을 입력해주세요"),
+// ==================== Drizzle Tables ====================
+
+// Requesters table (요청자)
+export const requesters = pgTable("requesters", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
 });
 
+export const insertRequesterSchema = createInsertSchema(requesters).omit({ id: true });
 export type InsertRequester = z.infer<typeof insertRequesterSchema>;
+export type Requester = typeof requesters.$inferSelect;
 
-// Manager/Marketer (담당자) - manageable list
-export interface Manager {
-  id: string;
-  name: string;
-  active: boolean;
-}
-
-export const insertManagerSchema = z.object({
-  name: z.string().min(1, "이름을 입력해주세요"),
+// Managers table (담당자)
+export const managers = pgTable("managers", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
 });
 
+export const insertManagerSchema = createInsertSchema(managers).omit({ id: true });
 export type InsertManager = z.infer<typeof insertManagerSchema>;
+export type Manager = typeof managers.$inferSelect;
 
-// Slot status
-export type SlotStatus = "available" | "reserved" | "pending_additional";
-
-// PID Info (fetched from external API)
-export interface PidInfo {
-  pid: string;
-  pricingPlan?: PricingPlan;
-  scheduledOpenDate?: string;  // 공개예정 오픈일
-  fundingStartDate?: string;   // 펀딩 시작일
-  fundingEndDate?: string;     // 펀딩 종료일
-}
-
-// Promo Slot
-export interface PromoSlot {
-  id: string;
-  slotType: SlotType;
-  date: string; // YYYY-MM-DD
-  slotNumber: number;
-  isAdditional: boolean;
-  status: SlotStatus;
-  reservedBy?: string;
-  reservedAt?: string;
-  campaignName?: string;
-  teamName?: string;
-  // New extended fields
-  pid?: string;
-  projectLink?: string;
-  category?: Category;
-  pricingPlan?: PricingPlan;
-  outreachPackage?: OutreachPackage;
-  requesterId?: string;
-  managerId?: string;
-  scheduledOpenDate?: string;
-  fundingStartDate?: string;
-  fundingEndDate?: string;
-}
-
-export const insertPromoSlotSchema = z.object({
-  slotType: z.enum(slotTypes),
-  date: z.string(),
-  slotNumber: z.number(),
-  isAdditional: z.boolean().default(false),
-  status: z.enum(["available", "reserved", "pending_additional"]).default("available"),
-  reservedBy: z.string().optional(),
-  reservedAt: z.string().optional(),
-  campaignName: z.string().optional(),
-  teamName: z.string().optional(),
-  pid: z.string().optional(),
-  projectLink: z.string().optional(),
-  category: z.enum(categories).optional(),
-  pricingPlan: z.enum(pricingPlans).optional(),
-  outreachPackage: z.enum(outreachPackages).optional(),
-  requesterId: z.string().optional(),
-  managerId: z.string().optional(),
-  scheduledOpenDate: z.string().optional(),
-  fundingStartDate: z.string().optional(),
-  fundingEndDate: z.string().optional(),
+// Promo Slots table (홍보 슬롯)
+export const promoSlots = pgTable("promo_slots", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  slotType: text("slot_type").notNull(),
+  date: text("date").notNull(),
+  slotNumber: integer("slot_number").notNull(),
+  isAdditional: boolean("is_additional").notNull().default(false),
+  status: text("status").notNull().default("available"),
+  reservedBy: text("reserved_by"),
+  reservedAt: text("reserved_at"),
+  campaignName: text("campaign_name"),
+  teamName: text("team_name"),
+  pid: text("pid"),
+  projectLink: text("project_link"),
+  category: text("category"),
+  pricingPlan: text("pricing_plan"),
+  outreachPackage: text("outreach_package"),
+  requesterId: text("requester_id"),
+  managerId: text("manager_id"),
+  scheduledOpenDate: text("scheduled_open_date"),
+  fundingStartDate: text("funding_start_date"),
+  fundingEndDate: text("funding_end_date"),
 });
 
+export const insertPromoSlotSchema = createInsertSchema(promoSlots).omit({ id: true });
 export type InsertPromoSlot = z.infer<typeof insertPromoSlotSchema>;
+export type PromoSlot = typeof promoSlots.$inferSelect;
 
-// Reservation Request with extended fields
-export interface ReservationRequest {
-  slotId: string;
-  pid?: string;
-  projectLink?: string;
-  category?: Category;
-  outreachPackage?: OutreachPackage;
-  requesterId?: string;
-}
+// Additional Slot Requests table (추가구좌 신청)
+export const additionalSlotRequests = pgTable("additional_slot_requests", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  slotType: text("slot_type").notNull(),
+  requestedDate: text("requested_date").notNull(),
+  desiredDate: text("desired_date"),
+  requestedBy: text("requested_by").notNull(),
+  reason: text("reason").default(""),
+  status: text("status").notNull().default("pending"),
+  createdAt: text("created_at").notNull(),
+  pid: text("pid"),
+  projectLink: text("project_link"),
+  category: text("category"),
+  outreachPackage: text("outreach_package"),
+  requesterId: text("requester_id"),
+  pricingPlan: text("pricing_plan"),
+  scheduledOpenDate: text("scheduled_open_date"),
+  fundingStartDate: text("funding_start_date"),
+  fundingEndDate: text("funding_end_date"),
+  teamName: text("team_name"),
+  campaignName: text("campaign_name"),
+});
 
+export const insertAdditionalSlotRequestSchema = createInsertSchema(additionalSlotRequests).omit({ id: true, createdAt: true, status: true });
+export type InsertAdditionalSlotRequest = z.infer<typeof insertAdditionalSlotRequestSchema>;
+export type AdditionalSlotRequest = typeof additionalSlotRequests.$inferSelect;
+
+// Reservation Request schema (for API validation)
 export const reservationRequestSchema = z.object({
   slotId: z.string(),
   pid: z.string().optional(),
@@ -166,31 +181,20 @@ export const reservationRequestSchema = z.object({
 
 export type ReservationRequestInput = z.infer<typeof reservationRequestSchema>;
 
-// Additional Slot Request with extended fields
-export interface AdditionalSlotRequest {
-  id: string;
-  slotType: SlotType;
-  requestedDate: string;
-  desiredDate?: string;        // 희망날짜 (추가구좌 배치 희망일)
-  requestedBy: string;
-  reason: string;
-  status: "pending" | "approved" | "rejected";
-  createdAt: string;
-  // Extended fields
-  pid?: string;
-  projectLink?: string;
-  category?: Category;
-  outreachPackage?: OutreachPackage;
-  requesterId?: string;
+// PID Info (fetched from external API)
+export interface PidInfo {
+  pid: string;
   pricingPlan?: PricingPlan;
   scheduledOpenDate?: string;
   fundingStartDate?: string;
   fundingEndDate?: string;
-  teamName?: string;
-  campaignName?: string;
 }
 
-export const additionalSlotRequestSchema = z.object({
+// SlotStatus type for API
+export type SlotStatus = "available" | "reserved" | "pending_additional";
+
+// Additional validation schemas
+export const additionalSlotRequestValidationSchema = z.object({
   slotType: z.enum(slotTypes),
   requestedDate: z.string(),
   desiredDate: z.string().optional(),
@@ -204,56 +208,3 @@ export const additionalSlotRequestSchema = z.object({
   teamName: z.string().optional(),
   campaignName: z.string().optional(),
 });
-
-export type InsertAdditionalSlotRequest = z.infer<typeof additionalSlotRequestSchema>;
-
-// User types (simplified)
-export interface User {
-  id: string;
-  username: string;
-  password: string;
-  role: "marketing" | "team";
-}
-
-export const insertUserSchema = z.object({
-  username: z.string(),
-  password: z.string(),
-});
-
-export type InsertUser = z.infer<typeof insertUserSchema>;
-
-// Days of week helper
-export const dayOfWeekKorean = ["일", "월", "화", "수", "목", "금", "토"];
-
-// Slot policy per day
-export function getSlotPolicy(slotType: SlotType, dayOfWeek: number): number {
-  switch (slotType) {
-    case "weekly_main_promo":
-      // 월 4개, 금 4개
-      if (dayOfWeek === 1 || dayOfWeek === 5) return 4;
-      return 0;
-    case "app_main_popup":
-      // 수요일 제외 일 1개씩
-      if (dayOfWeek === 3) return 0;
-      return 1;
-    case "app_push":
-      // 일요일 제외 일 1개씩
-      if (dayOfWeek === 0) return 0;
-      return 1;
-    case "coming_soon_list":
-      // 월, 수, 금 일 2개씩
-      if (dayOfWeek === 1 || dayOfWeek === 3 || dayOfWeek === 5) return 2;
-      return 0;
-    case "home_list":
-      // 금요일만 5개
-      if (dayOfWeek === 5) return 5;
-      return 0;
-    case "sns_instagram":
-    case "sns_twitter":
-      // 월~금 일 1개씩
-      if (dayOfWeek >= 1 && dayOfWeek <= 5) return 1;
-      return 0;
-    default:
-      return 0;
-  }
-}

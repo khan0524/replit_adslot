@@ -1,5 +1,11 @@
 import { randomUUID } from "crypto";
+import { eq, and, gte, lte, ilike, desc } from "drizzle-orm";
+import { db } from "./db";
 import {
+  promoSlots,
+  additionalSlotRequests,
+  requesters,
+  managers,
   type PromoSlot,
   type InsertPromoSlot,
   type AdditionalSlotRequest,
@@ -18,7 +24,6 @@ import {
   eachDayOfInterval,
   format,
   getDay,
-  parseISO,
   addMonths,
 } from "date-fns";
 
@@ -38,108 +43,65 @@ export interface IStorage {
   updateAdditionalRequest(id: string, updates: Partial<AdditionalSlotRequest>): Promise<AdditionalSlotRequest | undefined>;
   deleteAdditionalRequest(id: string): Promise<boolean>;
 
-  // Requester management
   getRequesters(): Promise<Requester[]>;
   getRequesterById(id: string): Promise<Requester | undefined>;
   createRequester(requester: InsertRequester): Promise<Requester>;
   updateRequester(id: string, updates: Partial<Requester>): Promise<Requester | undefined>;
   deleteRequester(id: string): Promise<boolean>;
 
-  // Manager management
   getManagers(): Promise<Manager[]>;
   getManagerById(id: string): Promise<Manager | undefined>;
   createManager(manager: InsertManager): Promise<Manager>;
   updateManager(id: string, updates: Partial<Manager>): Promise<Manager | undefined>;
   deleteManager(id: string): Promise<boolean>;
 
-  // PID lookup (placeholder for external API)
   getPidInfo(pid: string): Promise<PidInfo | null>;
+  
+  initializeDefaults(): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private slots: Map<string, PromoSlot>;
-  private additionalRequests: Map<string, AdditionalSlotRequest>;
-  private requesters: Map<string, Requester>;
-  private managers: Map<string, Manager>;
-
-  constructor() {
-    this.slots = new Map();
-    this.additionalRequests = new Map();
-    this.requesters = new Map();
-    this.managers = new Map();
-    
-    // Initialize default requesters
-    const defaultRequesters = ["한진주", "신장훈", "이도경", "임경은", "박수은"];
-    defaultRequesters.forEach(name => {
-      const id = randomUUID();
-      this.requesters.set(id, { id, name, active: true });
-    });
-
-    // Initialize default managers
-    const defaultManagers = ["정현중", "정지혜"];
-    defaultManagers.forEach(name => {
-      const id = randomUUID();
-      this.managers.set(id, { id, name, active: true });
-    });
-  }
-
+export class DatabaseStorage implements IStorage {
   async getSlots(startDate: string, endDate: string): Promise<PromoSlot[]> {
-    const slots = Array.from(this.slots.values());
-    return slots.filter((slot) => {
-      return slot.date >= startDate && slot.date <= endDate;
-    });
+    return await db.select().from(promoSlots)
+      .where(and(
+        gte(promoSlots.date, startDate),
+        lte(promoSlots.date, endDate)
+      ));
   }
 
   async getSlotsByProject(projectName: string): Promise<PromoSlot[]> {
-    const slots = Array.from(this.slots.values());
-    const searchTerm = projectName.toLowerCase();
-    return slots.filter((slot) => {
-      return slot.status === "reserved" && slot.pid && slot.pid.toLowerCase().includes(searchTerm);
-    });
+    return await db.select().from(promoSlots)
+      .where(and(
+        eq(promoSlots.status, "reserved"),
+        ilike(promoSlots.pid, `%${projectName}%`)
+      ));
   }
 
   async getSlotById(id: string): Promise<PromoSlot | undefined> {
-    return this.slots.get(id);
+    const [slot] = await db.select().from(promoSlots).where(eq(promoSlots.id, id));
+    return slot || undefined;
   }
 
   async createSlot(insertSlot: InsertPromoSlot): Promise<PromoSlot> {
     const id = randomUUID();
-    const slot: PromoSlot = {
+    const [slot] = await db.insert(promoSlots).values({
       id,
-      slotType: insertSlot.slotType,
-      date: insertSlot.date,
-      slotNumber: insertSlot.slotNumber,
-      isAdditional: insertSlot.isAdditional || false,
-      status: insertSlot.status || "available",
-      reservedBy: insertSlot.reservedBy,
-      reservedAt: insertSlot.reservedAt,
-      campaignName: insertSlot.campaignName,
-      teamName: insertSlot.teamName,
-      pid: insertSlot.pid,
-      category: insertSlot.category,
-      pricingPlan: insertSlot.pricingPlan,
-      outreachPackage: insertSlot.outreachPackage,
-      requesterId: insertSlot.requesterId,
-      managerId: insertSlot.managerId,
-      scheduledOpenDate: insertSlot.scheduledOpenDate,
-      fundingStartDate: insertSlot.fundingStartDate,
-      fundingEndDate: insertSlot.fundingEndDate,
-    };
-    this.slots.set(id, slot);
+      ...insertSlot,
+    }).returning();
     return slot;
   }
 
   async updateSlot(id: string, updates: Partial<PromoSlot>): Promise<PromoSlot | undefined> {
-    const slot = this.slots.get(id);
-    if (!slot) return undefined;
-    
-    const updatedSlot = { ...slot, ...updates };
-    this.slots.set(id, updatedSlot);
-    return updatedSlot;
+    const [slot] = await db.update(promoSlots)
+      .set(updates)
+      .where(eq(promoSlots.id, id))
+      .returning();
+    return slot || undefined;
   }
 
   async deleteSlot(id: string): Promise<boolean> {
-    return this.slots.delete(id);
+    const result = await db.delete(promoSlots).where(eq(promoSlots.id, id));
+    return true;
   }
 
   async generateSlotsForMonth(yearMonth: string): Promise<PromoSlot[]> {
@@ -148,7 +110,7 @@ export class MemStorage implements IStorage {
     const monthEnd = endOfMonth(monthStart);
     const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
-    const slotTypes: SlotType[] = [
+    const slotTypesList: SlotType[] = [
       "weekly_main_promo",
       "app_main_popup",
       "app_push",
@@ -164,7 +126,7 @@ export class MemStorage implements IStorage {
       const dateStr = format(day, "yyyy-MM-dd");
       const dayOfWeek = getDay(day);
 
-      for (const slotType of slotTypes) {
+      for (const slotType of slotTypesList) {
         const count = getSlotPolicy(slotType, dayOfWeek);
         
         for (let i = 1; i <= count; i++) {
@@ -191,9 +153,8 @@ export class MemStorage implements IStorage {
   }
 
   async getAdditionalRequests(): Promise<AdditionalSlotRequest[]> {
-    return Array.from(this.additionalRequests.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    return await db.select().from(additionalSlotRequests)
+      .orderBy(desc(additionalSlotRequests.createdAt));
   }
 
   async getAllAdditionalRequests(): Promise<AdditionalSlotRequest[]> {
@@ -201,26 +162,18 @@ export class MemStorage implements IStorage {
   }
 
   async getAdditionalRequestById(id: string): Promise<AdditionalSlotRequest | undefined> {
-    return this.additionalRequests.get(id);
+    const [request] = await db.select().from(additionalSlotRequests).where(eq(additionalSlotRequests.id, id));
+    return request || undefined;
   }
 
   async createAdditionalRequest(insertRequest: InsertAdditionalSlotRequest): Promise<AdditionalSlotRequest> {
     const id = randomUUID();
-    const request: AdditionalSlotRequest = {
+    const [request] = await db.insert(additionalSlotRequests).values({
       id,
-      slotType: insertRequest.slotType,
-      requestedDate: insertRequest.requestedDate,
-      desiredDate: insertRequest.desiredDate,
-      requestedBy: insertRequest.requestedBy,
-      reason: insertRequest.reason || "",
+      ...insertRequest,
       status: "pending",
       createdAt: new Date().toISOString(),
-      pid: insertRequest.pid,
-      category: insertRequest.category,
-      outreachPackage: insertRequest.outreachPackage,
-      requesterId: insertRequest.requesterId,
-    };
-    this.additionalRequests.set(id, request);
+    }).returning();
     return request;
   }
 
@@ -228,125 +181,116 @@ export class MemStorage implements IStorage {
     id: string,
     updates: Partial<AdditionalSlotRequest>
   ): Promise<AdditionalSlotRequest | undefined> {
-    const request = this.additionalRequests.get(id);
-    if (!request) return undefined;
-    
-    const updatedRequest = { ...request, ...updates };
-    this.additionalRequests.set(id, updatedRequest);
-    return updatedRequest;
+    const [request] = await db.update(additionalSlotRequests)
+      .set(updates)
+      .where(eq(additionalSlotRequests.id, id))
+      .returning();
+    return request || undefined;
   }
 
   async deleteAdditionalRequest(id: string): Promise<boolean> {
-    return this.additionalRequests.delete(id);
+    await db.delete(additionalSlotRequests).where(eq(additionalSlotRequests.id, id));
+    return true;
   }
 
-  // Requester management
   async getRequesters(): Promise<Requester[]> {
-    return Array.from(this.requesters.values()).filter(r => r.active);
+    return await db.select().from(requesters).where(eq(requesters.active, true));
   }
 
   async getRequesterById(id: string): Promise<Requester | undefined> {
-    return this.requesters.get(id);
+    const [requester] = await db.select().from(requesters).where(eq(requesters.id, id));
+    return requester || undefined;
   }
 
   async createRequester(insertRequester: InsertRequester): Promise<Requester> {
     const id = randomUUID();
-    const requester: Requester = {
+    const [requester] = await db.insert(requesters).values({
       id,
-      name: insertRequester.name,
+      ...insertRequester,
       active: true,
-    };
-    this.requesters.set(id, requester);
+    }).returning();
     return requester;
   }
 
   async updateRequester(id: string, updates: Partial<Requester>): Promise<Requester | undefined> {
-    const requester = this.requesters.get(id);
-    if (!requester) return undefined;
-    
-    const updatedRequester = { ...requester, ...updates };
-    this.requesters.set(id, updatedRequester);
-    return updatedRequester;
+    const [requester] = await db.update(requesters)
+      .set(updates)
+      .where(eq(requesters.id, id))
+      .returning();
+    return requester || undefined;
   }
 
   async deleteRequester(id: string): Promise<boolean> {
-    const requester = this.requesters.get(id);
-    if (!requester) return false;
-    requester.active = false;
-    this.requesters.set(id, requester);
+    await db.update(requesters).set({ active: false }).where(eq(requesters.id, id));
     return true;
   }
 
-  // Manager management
   async getManagers(): Promise<Manager[]> {
-    return Array.from(this.managers.values()).filter(m => m.active);
+    return await db.select().from(managers).where(eq(managers.active, true));
   }
 
   async getManagerById(id: string): Promise<Manager | undefined> {
-    return this.managers.get(id);
+    const [manager] = await db.select().from(managers).where(eq(managers.id, id));
+    return manager || undefined;
   }
 
   async createManager(insertManager: InsertManager): Promise<Manager> {
     const id = randomUUID();
-    const manager: Manager = {
+    const [manager] = await db.insert(managers).values({
       id,
-      name: insertManager.name,
+      ...insertManager,
       active: true,
-    };
-    this.managers.set(id, manager);
+    }).returning();
     return manager;
   }
 
   async updateManager(id: string, updates: Partial<Manager>): Promise<Manager | undefined> {
-    const manager = this.managers.get(id);
-    if (!manager) return undefined;
-    
-    const updatedManager = { ...manager, ...updates };
-    this.managers.set(id, updatedManager);
-    return updatedManager;
+    const [manager] = await db.update(managers)
+      .set(updates)
+      .where(eq(managers.id, id))
+      .returning();
+    return manager || undefined;
   }
 
   async deleteManager(id: string): Promise<boolean> {
-    const manager = this.managers.get(id);
-    if (!manager) return false;
-    manager.active = false;
-    this.managers.set(id, manager);
+    await db.update(managers).set({ active: false }).where(eq(managers.id, id));
     return true;
   }
 
-  // PID lookup - placeholder for external API integration
   async getPidInfo(pid: string): Promise<PidInfo | null> {
-    // TODO: Integrate with external API
-    // This is a placeholder that returns mock data
-    // When the actual API endpoint is available, replace this with a fetch call
-    
-    // For now, return null to indicate API is not connected
-    // When connected, this will return:
-    // {
-    //   pid,
-    //   pricingPlan: "START" | "RUN" | "BOOST" | "MOU",
-    //   scheduledOpenDate: "YYYY-MM-DD",
-    //   fundingStartDate: "YYYY-MM-DD",
-    //   fundingEndDate: "YYYY-MM-DD",
-    // }
     return null;
   }
-}
 
-export const storage = new MemStorage();
+  async initializeDefaults(): Promise<void> {
+    const existingRequesters = await db.select().from(requesters);
+    if (existingRequesters.length === 0) {
+      const defaultRequesters = ["한진주", "신장훈", "이도경", "임경은", "박수은"];
+      for (const name of defaultRequesters) {
+        await this.createRequester({ name });
+      }
+      console.log("[storage] Default requesters initialized");
+    }
 
-// Auto-generate slots for current month + 5 more months (6 months total) on startup
-async function initializeDefaultSlots() {
-  const now = new Date();
-  const months: string[] = [];
-  
-  for (let i = 0; i < 6; i++) {
-    const month = format(addMonths(now, i), "yyyy-MM");
-    months.push(month);
-    await storage.generateSlotsForMonth(month);
+    const existingManagers = await db.select().from(managers);
+    if (existingManagers.length === 0) {
+      const defaultManagers = ["정현중", "정지혜"];
+      for (const name of defaultManagers) {
+        await this.createManager({ name });
+      }
+      console.log("[storage] Default managers initialized");
+    }
+
+    const now = new Date();
+    const months: string[] = [];
+    
+    for (let i = 0; i < 6; i++) {
+      const month = format(addMonths(now, i), "yyyy-MM");
+      months.push(month);
+      await this.generateSlotsForMonth(month);
+    }
+    
+    console.log(`[storage] Default slots generated for ${months.join(", ")}`);
   }
-  
-  console.log(`[storage] Default slots generated for ${months.join(", ")}`);
 }
 
-initializeDefaultSlots().catch(console.error);
+export const storage = new DatabaseStorage();
