@@ -104,7 +104,7 @@
 
 ## Tech Stack
 - **Frontend**: React, TanStack Query, Wouter, Tailwind CSS, shadcn/ui
-- **Backend**: Express.js, In-Memory Storage
+- **Backend**: Express.js, PostgreSQL (Drizzle ORM)
 - **Language**: TypeScript
 
 ## Project Structure
@@ -115,7 +115,7 @@
 │   │   ├── home.tsx      # Main calendar view
 │   │   ├── smart-booking.tsx  # Smart booking wizard
 │   │   ├── project-search.tsx # Project search and management
-│   │   ├── admin-slots.tsx    # Admin slot management (view/delete only)
+│   │   ├── admin-slots.tsx    # 슬롯 관리 (테이블 뷰, 통계, 수정)
 │   │   ├── admin-requests.tsx # Admin request approval
 │   │   └── admin-people.tsx   # Requester/Manager management
 │   └── lib/              # Utilities
@@ -160,4 +160,4 @@ The app runs on port 5000. Use `npm run dev` to start.
 ## Notes
 - PID API integration is prepared as a placeholder - awaiting external API endpoint URL and response format from backend team
 - Default slots are auto-generated for 6 months (current month + 5 months) on server startup
-- Admin slot management page is for creating additional slots only; base slots are auto-generated
+- 슬롯 관리 페이지: 월별 통계(슬롯 타입별 예약/잔여), 테이블 뷰로 예약된 슬롯 조회/수정/취소
