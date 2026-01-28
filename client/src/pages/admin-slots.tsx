@@ -2,34 +2,28 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth, addMonths, subMonths } from "date-fns";
 import { ko } from "date-fns/locale";
-import { Settings, ChevronLeft, ChevronRight, Trash2, Pencil, X, CalendarIcon, ExternalLink, Search } from "lucide-react";
+import { Settings, ChevronLeft, ChevronRight, Pencil, X, CalendarIcon, ExternalLink, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { slotTypeLabels, slotTypes, categoryLabels, categories, type PromoSlot, type SlotType, getSlotPolicy, type Category, type Requester, type Manager } from "@shared/schema";
-
-type FilterType = "all" | "reserved" | "available";
+import { slotTypeLabels, slotTypes, categoryLabels, type PromoSlot, type SlotType, getSlotPolicy, type Category, type Requester, type Manager } from "@shared/schema";
 
 export default function AdminSlotsPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [filterType, setFilterType] = useState<FilterType>("reserved");
   const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<Category | "">("");
   const [slotTypeFilter, setSlotTypeFilter] = useState<SlotType | "">("");
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [slotToDelete, setSlotToDelete] = useState<PromoSlot | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [slotToCancel, setSlotToCancel] = useState<PromoSlot | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -64,30 +58,6 @@ export default function AdminSlotsPage() {
     if (!id) return "-";
     return managers?.find(m => m.id === id)?.name || "-";
   };
-
-  const deleteSlotMutation = useMutation({
-    mutationFn: async (slotId: string) => {
-      return apiRequest("DELETE", `/api/slots/${slotId}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ predicate: (query) => 
-        typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/api/slots')
-      });
-      setDeleteConfirmOpen(false);
-      setSlotToDelete(null);
-      toast({
-        title: "삭제 완료",
-        description: "슬롯이 삭제되었습니다.",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "삭제 실패",
-        description: "슬롯 삭제에 실패했습니다.",
-        variant: "destructive",
-      });
-    },
-  });
 
   const cancelReservationMutation = useMutation({
     mutationFn: async (slotId: string) => {
@@ -144,7 +114,7 @@ export default function AdminSlotsPage() {
 
   const handleEditClick = (slot: PromoSlot) => {
     setSlotToEdit(slot);
-    setEditSlotType(slot.slotType);
+    setEditSlotType(slot.slotType as SlotType);
     setEditDate(new Date(slot.date));
     setEditDialogOpen(true);
   };
@@ -158,52 +128,37 @@ export default function AdminSlotsPage() {
     });
   };
 
-  const getRemainingSlots = (slotType: SlotType, date: Date): number => {
-    const dateStr = format(date, "yyyy-MM-dd");
-    const dayOfWeek = date.getDay();
-    const policy = getSlotPolicy(slotType, dayOfWeek);
-    const reserved = slots?.filter(
-      s => s.date === dateStr && s.slotType === slotType && !s.isAdditional
-    ).length || 0;
-    return Math.max(0, policy - reserved);
+  const getSlotTypeStats = () => {
+    return slotTypes.map(type => {
+      const typeSlots = slots?.filter(s => s.slotType === type) || [];
+      const reserved = typeSlots.filter(s => s.status === "reserved").length;
+      const available = typeSlots.filter(s => s.status === "available").length;
+      const total = typeSlots.length;
+      return { type, total, reserved, available };
+    });
   };
 
-  // Filter slots
-  const filteredSlots = slots?.filter(slot => {
-    // Status filter
-    if (filterType === "reserved" && slot.status !== "reserved") return false;
-    if (filterType === "available" && slot.status !== "available") return false;
-    
-    // Project name search
+  const reservedSlots = slots?.filter(s => s.status === "reserved") || [];
+  const availableSlots = slots?.filter(s => s.status === "available") || [];
+  
+  const filteredSlots = reservedSlots.filter(slot => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
-      const matchesPid = slot.pid?.toLowerCase().includes(query);
-      if (!matchesPid) return false;
+      if (!slot.pid?.toLowerCase().includes(query)) return false;
     }
-    
-    // Category filter
-    if (categoryFilter && slot.category !== categoryFilter) return false;
-    
-    // Slot type filter
     if (slotTypeFilter && slot.slotType !== slotTypeFilter) return false;
-    
     return true;
+  }).sort((a, b) => {
+    const dateCompare = a.date.localeCompare(b.date);
+    if (dateCompare !== 0) return dateCompare;
+    return a.slotType.localeCompare(b.slotType);
   });
 
-  const groupedSlots = filteredSlots?.reduce((acc, slot) => {
-    const key = slot.date;
-    if (!acc[key]) {
-      acc[key] = [];
-    }
-    acc[key].push(slot);
-    return acc;
-  }, {} as Record<string, PromoSlot[]>) || {};
+  const totalReserved = reservedSlots.length;
+  const totalAvailable = availableSlots.length;
+  const totalSlots = slots?.length || 0;
 
-  const sortedDates = Object.keys(groupedSlots).sort();
-
-  const reservedCount = slots?.filter(s => s.status === "reserved").length || 0;
-  const availableCount = slots?.filter(s => s.status === "available").length || 0;
-  const totalCount = slots?.length || 0;
+  const slotTypeStats = getSlotTypeStats();
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -214,7 +169,7 @@ export default function AdminSlotsPage() {
             슬롯 관리
           </h1>
           <p className="text-muted-foreground">
-            예약된 슬롯을 조회, 수정, 취소할 수 있습니다.
+            예약된 슬롯을 조회하고 수정할 수 있습니다.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -226,7 +181,7 @@ export default function AdminSlotsPage() {
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="text-sm font-medium min-w-[100px] text-center">
+          <span className="text-lg font-semibold min-w-[120px] text-center">
             {format(currentMonth, "yyyy년 M월", { locale: ko })}
           </span>
           <Button
@@ -240,263 +195,208 @@ export default function AdminSlotsPage() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <Tabs value={filterType} onValueChange={(v) => setFilterType(v as FilterType)}>
-          <TabsList>
-            <TabsTrigger value="all" data-testid="tab-filter-all">
-              전체 ({totalCount})
-            </TabsTrigger>
-            <TabsTrigger value="reserved" data-testid="tab-filter-reserved">
-              예약됨 ({reservedCount})
-            </TabsTrigger>
-            <TabsTrigger value="available" data-testid="tab-filter-available">
-              예약가능 ({availableCount})
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[200px] max-w-[300px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="프로젝트명 검색..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9"
-            data-testid="input-search-project"
-          />
-        </div>
-        <Select value={slotTypeFilter || "__all__"} onValueChange={(v) => setSlotTypeFilter(v === "__all__" ? "" : v as SlotType)}>
-          <SelectTrigger className="w-[160px]" data-testid="select-slot-type-filter">
-            <SelectValue placeholder="슬롯 유형" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">전체 유형</SelectItem>
-            {slotTypes.map((type) => (
-              <SelectItem key={type} value={type}>
-                {slotTypeLabels[type]}
-              </SelectItem>
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">월별 통계</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-6 mb-4">
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">예약:</span>
+              <span className="font-semibold text-lg">{totalReserved}</span>
+              <span className="text-muted-foreground">/ {totalSlots}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">잔여:</span>
+              <Badge variant={totalAvailable > 0 ? "default" : "secondary"}>
+                {totalAvailable}개
+              </Badge>
+            </div>
+          </div>
+          
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {slotTypeStats.map(({ type, total, reserved, available }) => (
+              <Button
+                key={type}
+                variant={slotTypeFilter === type ? "default" : "outline"}
+                className="h-auto p-3 flex flex-col items-start justify-start"
+                onClick={() => setSlotTypeFilter(slotTypeFilter === type ? "" : type)}
+                data-testid={`button-stat-${type}`}
+              >
+                <div className="text-sm font-medium truncate w-full text-left">{slotTypeLabels[type]}</div>
+                <div className="flex items-center justify-between w-full mt-1">
+                  <span className="text-xs opacity-70">
+                    {reserved} / {total}
+                  </span>
+                  <Badge 
+                    variant={available > 0 ? "outline" : "secondary"} 
+                    className="text-xs"
+                  >
+                    잔여 {available}
+                    </Badge>
+                  </div>
+              </Button>
             ))}
-          </SelectContent>
-        </Select>
-        <Select value={categoryFilter || "__all__"} onValueChange={(v) => setCategoryFilter(v === "__all__" ? "" : v as Category)}>
-          <SelectTrigger className="w-[180px]" data-testid="select-category-filter">
-            <SelectValue placeholder="카테고리" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">전체 카테고리</SelectItem>
-            {categories.map((cat) => (
-              <SelectItem key={cat} value={cat}>
-                {categoryLabels[cat]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {(searchQuery || categoryFilter || slotTypeFilter) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSearchQuery("");
-              setCategoryFilter("");
-              setSlotTypeFilter("");
-            }}
-            data-testid="button-clear-filters"
-          >
-            필터 초기화
-          </Button>
-        )}
-      </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>슬롯 목록</CardTitle>
-          <CardDescription>
-            {format(currentMonth, "yyyy년 M월", { locale: ko })}의 {filterType === "all" ? "전체" : filterType === "reserved" ? "예약된" : "예약 가능한"} 슬롯 목록입니다.
-          </CardDescription>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <CardTitle className="text-base">예약된 슬롯 ({filteredSlots.length})</CardTitle>
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="프로젝트명 검색..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9 w-[200px]"
+                  data-testid="input-search-project"
+                />
+              </div>
+              <Select value={slotTypeFilter || "__all__"} onValueChange={(v) => setSlotTypeFilter(v === "__all__" ? "" : v as SlotType)}>
+                <SelectTrigger className="w-[150px]" data-testid="select-slot-type-filter">
+                  <SelectValue placeholder="슬롯 유형" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">전체 유형</SelectItem>
+                  {slotTypes.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {slotTypeLabels[type]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {(searchQuery || slotTypeFilter) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSlotTypeFilter("");
+                  }}
+                  data-testid="button-clear-filters"
+                >
+                  초기화
+                </Button>
+              )}
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="space-y-4">
+            <div className="space-y-2">
               {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-16 w-full" />
+                <Skeleton key={i} className="h-12 w-full" />
               ))}
             </div>
-          ) : sortedDates.length === 0 ? (
+          ) : filteredSlots.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
-              {filterType === "reserved" ? "예약된 슬롯이 없습니다." : 
-               filterType === "available" ? "예약 가능한 슬롯이 없습니다." : 
-               "이 달에 생성된 슬롯이 없습니다."}
+              예약된 슬롯이 없습니다.
             </div>
           ) : (
-            <ScrollArea className="h-[600px]">
-              <div className="space-y-6 pr-4">
-                {sortedDates.map((date) => (
-                  <div key={date}>
-                    <h3 className="font-semibold mb-3 sticky top-0 bg-card py-1 z-10">
-                      {format(new Date(date), "M월 d일 (E)", { locale: ko })}
-                    </h3>
-                    <div className="space-y-3">
-                      {groupedSlots[date]
-                        .sort((a, b) => {
-                          if (a.status !== b.status) {
-                            return a.status === "reserved" ? -1 : 1;
-                          }
-                          return a.slotType.localeCompare(b.slotType) || a.slotNumber - b.slotNumber;
-                        })
-                        .map((slot) => (
-                        <div 
-                          key={slot.id} 
-                          className="border rounded-md p-4"
-                          data-testid={`admin-slot-row-${slot.id}`}
-                        >
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="flex-1 space-y-2">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-semibold">{slotTypeLabels[slot.slotType]}</span>
-                                <span className="text-muted-foreground">#{slot.slotNumber}</span>
-                                <Badge variant={slot.isAdditional ? "outline" : "secondary"} className="text-xs">
-                                  {slot.isAdditional ? "추가" : "기본"}
-                                </Badge>
-                                <Badge variant={slot.status === "available" ? "default" : "secondary"}>
-                                  {slot.status === "available" ? "예약가능" : "예약됨"}
-                                </Badge>
-                              </div>
-                              
-                              {slot.status === "reserved" && (
-                                <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm mt-2">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-muted-foreground">프로젝트:</span>
-                                    <span className="font-medium">{slot.pid || "-"}</span>
-                                    {slot.projectLink && (
-                                      <a 
-                                        href={slot.projectLink} 
-                                        target="_blank" 
-                                        rel="noopener noreferrer"
-                                        className="text-primary hover:underline"
-                                        data-testid={`link-project-${slot.id}`}
-                                      >
-                                        <ExternalLink className="h-3 w-3" />
-                                      </a>
-                                    )}
-                                  </div>
-                                  <div>
-                                    <span className="text-muted-foreground">카테고리:</span>{" "}
-                                    <span>{slot.category ? categoryLabels[slot.category as Category] : "-"}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-muted-foreground">요청자:</span>{" "}
-                                    <span>{getRequesterName(slot.requesterId)}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-muted-foreground">담당자:</span>{" "}
-                                    <span>{getManagerName(slot.managerId)}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-muted-foreground">요금제:</span>{" "}
-                                    <span>{slot.pricingPlan || "-"}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-muted-foreground">아웃리치:</span>{" "}
-                                    <span>{slot.outreachPackage || "-"}</span>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                            
-                            <div className="flex items-center gap-1">
-                              {slot.status === "reserved" && (
-                                <>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => handleEditClick(slot)}
-                                    data-testid={`button-edit-slot-${slot.id}`}
-                                  >
-                                    <Pencil className="h-4 w-4" />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => {
-                                      setSlotToCancel(slot);
-                                      setCancelConfirmOpen(true);
-                                    }}
-                                    data-testid={`button-cancel-reservation-${slot.id}`}
-                                  >
-                                    <X className="h-4 w-4" />
-                                  </Button>
-                                </>
-                              )}
-                              {slot.status === "available" && slot.isAdditional && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => {
-                                    setSlotToDelete(slot);
-                                    setDeleteConfirmOpen(true);
-                                  }}
-                                  data-testid={`button-delete-slot-${slot.id}`}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
+            <div className="border rounded-md overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[100px]">날짜</TableHead>
+                    <TableHead className="w-[130px]">슬롯 유형</TableHead>
+                    <TableHead>프로젝트</TableHead>
+                    <TableHead className="w-[100px]">카테고리</TableHead>
+                    <TableHead className="w-[80px]">요청자</TableHead>
+                    <TableHead className="w-[80px]">담당자</TableHead>
+                    <TableHead className="w-[80px] text-right">액션</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredSlots.map((slot) => (
+                    <TableRow key={slot.id} data-testid={`slot-row-${slot.id}`}>
+                      <TableCell className="font-medium">
+                        {format(new Date(slot.date), "M/d (E)", { locale: ko })}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate">{slotTypeLabels[slot.slotType as SlotType]}</span>
+                          {slot.isAdditional && (
+                            <Badge variant="outline" className="text-xs shrink-0">추가</Badge>
+                          )}
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </ScrollArea>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1.5">
+                          {slot.pid ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="truncate max-w-[200px] cursor-default">{slot.pid}</span>
+                              </TooltipTrigger>
+                              <TooltipContent>{slot.pid}</TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <span>-</span>
+                          )}
+                          {slot.projectLink && (
+                            <a 
+                              href={slot.projectLink} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="text-primary hover:underline shrink-0"
+                              data-testid={`link-project-${slot.id}`}
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {slot.category ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="truncate max-w-[120px] block cursor-default">
+                                {categoryLabels[slot.category as Category]}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent>{categoryLabels[slot.category as Category]}</TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <span>-</span>
+                        )}
+                      </TableCell>
+                      <TableCell>{getRequesterName(slot.requesterId ?? undefined)}</TableCell>
+                      <TableCell>{getManagerName(slot.managerId ?? undefined)}</TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleEditClick(slot)}
+                            data-testid={`button-edit-slot-${slot.id}`}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => {
+                              setSlotToCancel(slot);
+                              setCancelConfirmOpen(true);
+                            }}
+                            data-testid={`button-cancel-slot-${slot.id}`}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>슬롯 삭제</DialogTitle>
-            <DialogDescription>
-              이 추가 슬롯을 삭제하시겠습니까? 이 작업은 취소할 수 없습니다.
-            </DialogDescription>
-          </DialogHeader>
-          {slotToDelete && (
-            <div className="py-4 space-y-2">
-              <p>
-                <span className="text-muted-foreground">유형:</span>{" "}
-                {slotTypeLabels[slotToDelete.slotType]}
-              </p>
-              <p>
-                <span className="text-muted-foreground">날짜:</span>{" "}
-                {format(new Date(slotToDelete.date), "yyyy년 M월 d일", { locale: ko })}
-              </p>
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteConfirmOpen(false)}
-              data-testid="button-cancel-delete"
-            >
-              취소
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => slotToDelete && deleteSlotMutation.mutate(slotToDelete.id)}
-              disabled={deleteSlotMutation.isPending}
-              data-testid="button-confirm-delete"
-            >
-              {deleteSlotMutation.isPending ? "삭제 중..." : "삭제"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Cancel Reservation Dialog */}
       <Dialog open={cancelConfirmOpen} onOpenChange={setCancelConfirmOpen}>
         <DialogContent>
           <DialogHeader>
@@ -509,7 +409,7 @@ export default function AdminSlotsPage() {
             <div className="py-4 space-y-2">
               <p>
                 <span className="text-muted-foreground">유형:</span>{" "}
-                {slotTypeLabels[slotToCancel.slotType]}
+                {slotTypeLabels[slotToCancel.slotType as SlotType]}
               </p>
               <p>
                 <span className="text-muted-foreground">날짜:</span>{" "}
@@ -543,7 +443,6 @@ export default function AdminSlotsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Edit Slot Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent>
           <DialogHeader>
@@ -602,11 +501,6 @@ export default function AdminSlotsPage() {
                       }}
                       initialFocus
                     />
-                    {editSlotType && editDate && (
-                      <div className="p-3 border-t text-sm text-muted-foreground">
-                        잔여 구좌: {getRemainingSlots(editSlotType as SlotType, editDate)}개
-                      </div>
-                    )}
                   </PopoverContent>
                 </Popover>
               </div>
