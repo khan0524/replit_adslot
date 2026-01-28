@@ -498,7 +498,6 @@ export default function SmartBookingPage() {
                       mode="single" 
                       selected={comingSoonDate} 
                       onSelect={setComingSoonDate} 
-                      disabled={(date) => isBefore(date, bookableStart)}
                       initialFocus 
                     />
                   </PopoverContent>
@@ -523,7 +522,7 @@ export default function SmartBookingPage() {
                       mode="single" 
                       selected={fundingStartDate} 
                       onSelect={setFundingStartDate}
-                      disabled={(date) => isBefore(date, comingSoonDate || bookableStart)}
+                      disabled={(date) => comingSoonDate ? isBefore(date, comingSoonDate) : false}
                       initialFocus 
                     />
                   </PopoverContent>
@@ -548,7 +547,7 @@ export default function SmartBookingPage() {
                       mode="single" 
                       selected={fundingEndDate} 
                       onSelect={setFundingEndDate}
-                      disabled={(date) => isBefore(date, fundingStartDate || comingSoonDate || bookableStart)}
+                      disabled={(date) => fundingStartDate ? isBefore(date, fundingStartDate) : false}
                       initialFocus 
                     />
                   </PopoverContent>

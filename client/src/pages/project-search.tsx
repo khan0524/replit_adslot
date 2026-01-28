@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
-import { Search, Copy, Check, X, Edit2, Calendar as CalendarIcon, Plus } from "lucide-react";
+import { Search, Copy, Check, X, Edit2, Calendar as CalendarIcon, Plus, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,10 +29,18 @@ import {
 } from "@shared/schema";
 import { getDay } from "date-fns";
 
+interface ProjectGroup {
+  projectName: string;
+  projectLink?: string;
+  category?: string;
+  slots: PromoSlot[];
+  requests: AdditionalSlotRequest[];
+}
+
 export default function ProjectSearchPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [searchedProject, setSearchedProject] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copiedProject, setCopiedProject] = useState<string | null>(null);
   const [editingSlot, setEditingSlot] = useState<PromoSlot | null>(null);
   const [editSlotType, setEditSlotType] = useState<SlotType | "">("");
   const [editDate, setEditDate] = useState<Date | undefined>(undefined);
@@ -121,46 +129,79 @@ export default function ProjectSearchPage() {
   };
 
   const filteredSlots = projectSlots || [];
-
   const filteredRequests = allRequests?.filter(
     (req) => req.pid?.toLowerCase().includes(searchedProject.toLowerCase())
   ) || [];
 
-  const handleCopy = () => {
-    if (!searchedProject) return;
+  const projectGroups = useMemo(() => {
+    const groups = new Map<string, ProjectGroup>();
+    
+    filteredSlots.forEach((slot) => {
+      const projectName = slot.pid || "";
+      if (!groups.has(projectName)) {
+        groups.set(projectName, {
+          projectName,
+          projectLink: slot.projectLink || undefined,
+          category: slot.category || undefined,
+          slots: [],
+          requests: [],
+        });
+      }
+      groups.get(projectName)!.slots.push(slot);
+    });
 
-    let copyText = `[프로젝트: ${searchedProject}]\n\n`;
+    filteredRequests.forEach((req) => {
+      const projectName = req.pid || "";
+      if (!groups.has(projectName)) {
+        groups.set(projectName, {
+          projectName,
+          projectLink: req.projectLink || undefined,
+          category: req.category || undefined,
+          slots: [],
+          requests: [],
+        });
+      }
+      groups.get(projectName)!.requests.push(req);
+    });
 
-    if (filteredSlots.length > 0) {
+    return Array.from(groups.values()).sort((a, b) => a.projectName.localeCompare(b.projectName));
+  }, [filteredSlots, filteredRequests]);
+
+  const handleCopyProject = (group: ProjectGroup) => {
+    let copyText = `[프로젝트: ${group.projectName}]\n`;
+    if (group.projectLink) copyText += `링크: ${group.projectLink}\n`;
+    if (group.category) copyText += `카테고리: ${categoryLabels[group.category as Category] || group.category}\n`;
+    copyText += "\n";
+
+    if (group.slots.length > 0) {
       copyText += "[예약된 구좌]\n";
-      filteredSlots.forEach((slot) => {
+      group.slots.forEach((slot) => {
         const dateStr = format(new Date(slot.date), "yyyy년 M월 d일 (E)", { locale: ko });
-        const category = slot.category ? categoryLabels[slot.category] : "";
-        copyText += `- ${slotTypeLabels[slot.slotType]} | ${dateStr}${category ? ` | ${category}` : ""}\n`;
+        copyText += `- ${slotTypeLabels[slot.slotType as SlotType] || slot.slotType} | ${dateStr}\n`;
       });
       copyText += "\n";
     }
 
-    if (filteredRequests.length > 0) {
+    if (group.requests.length > 0) {
       copyText += "[추가구좌 신청 내역]\n";
-      filteredRequests.forEach((req) => {
+      group.requests.forEach((req) => {
         const status = req.status === "pending" ? "대기중" : req.status === "approved" ? "승인" : "거절";
         const dateStr = req.desiredDate
           ? format(new Date(req.desiredDate), "yyyy년 M월 d일", { locale: ko })
           : "-";
-        copyText += `- ${slotTypeLabels[req.slotType]} | ${dateStr} | ${status}\n`;
+        copyText += `- ${slotTypeLabels[req.slotType as SlotType] || req.slotType} | ${dateStr} | ${status}\n`;
       });
     }
 
     navigator.clipboard.writeText(copyText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedProject(group.projectName);
+    setTimeout(() => setCopiedProject(null), 2000);
     toast({ title: "복사 완료", description: "클립보드에 복사되었습니다." });
   };
 
   const handleEditSlot = (slot: PromoSlot) => {
     setEditingSlot(slot);
-    setEditSlotType(slot.slotType);
+    setEditSlotType(slot.slotType as SlotType);
     setEditDate(new Date(slot.date));
   };
 
@@ -175,7 +216,7 @@ export default function ProjectSearchPage() {
 
   const handleEditRequest = (request: AdditionalSlotRequest) => {
     setEditingRequest(request);
-    setEditRequestSlotType(request.slotType);
+    setEditRequestSlotType(request.slotType as SlotType);
     setEditRequestDate(new Date(request.requestedDate));
   };
 
@@ -242,191 +283,192 @@ export default function ProjectSearchPage() {
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <h2 className="text-lg font-semibold">
               "{searchedProject}" 검색 결과
+              {projectGroups.length > 0 && (
+                <span className="text-muted-foreground font-normal ml-2">
+                  ({projectGroups.length}개 프로젝트)
+                </span>
+              )}
             </h2>
-            <div className="flex gap-2">
-              <Button
-                onClick={() => {
-                  const firstSlot = filteredSlots[0];
-                  const params = new URLSearchParams();
-                  params.set("project", searchedProject);
-                  if (firstSlot?.projectLink) params.set("link", firstSlot.projectLink);
-                  if (firstSlot?.category) params.set("category", firstSlot.category);
-                  navigate(`/smart-booking?${params.toString()}`);
-                }}
-                data-testid="button-add-reservation"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                추가 예약
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handleCopy}
-                disabled={filteredSlots.length === 0 && filteredRequests.length === 0}
-                data-testid="button-copy"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-4 w-4 mr-2" />
-                    복사됨
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 mr-2" />
-                    복사하기
-                  </>
-                )}
-              </Button>
-            </div>
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">예약된 구좌</CardTitle>
-              <CardDescription>
-                {filteredSlots.length > 0
-                  ? `${filteredSlots.length}개의 예약이 있습니다.`
-                  : "예약된 구좌가 없습니다."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {filteredSlots.length === 0 ? (
-                <p className="text-center py-8 text-muted-foreground">예약된 구좌가 없습니다.</p>
-              ) : (
-                <div className="space-y-3">
-                  {filteredSlots.map((slot) => (
-                    <div
-                      key={slot.id}
-                      className="flex items-center justify-between gap-4 p-3 border rounded-md flex-wrap"
-                      data-testid={`slot-item-${slot.id}`}
-                    >
+          {projectGroups.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center text-muted-foreground">
+                검색 결과가 없습니다.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-6">
+              {projectGroups.map((group) => (
+                <Card key={group.projectName} data-testid={`project-group-${group.projectName}`}>
+                  <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between gap-4 flex-wrap">
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline">{slotTypeLabels[slot.slotType]}</Badge>
-                          <span className="text-sm">
-                            {format(new Date(slot.date), "yyyy년 M월 d일 (E)", { locale: ko })}
-                          </span>
-                        </div>
-                        {slot.projectLink && (
-                          <p className="text-sm">
-                            <a 
-                              href={slot.projectLink} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="text-primary hover:underline"
-                              data-testid={`link-slot-project-${slot.id}`}
-                            >
-                              {slot.projectLink}
-                            </a>
-                          </p>
+                        <CardTitle className="flex items-center gap-2">
+                          <FolderOpen className="h-5 w-5 text-primary" />
+                          {group.projectName}
+                        </CardTitle>
+                        {group.projectLink && (
+                          <a 
+                            href={group.projectLink} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="text-sm text-primary hover:underline"
+                            data-testid={`link-project-${group.projectName}`}
+                          >
+                            {group.projectLink}
+                          </a>
                         )}
-                        {slot.category && (
+                        {group.category && (
                           <p className="text-sm text-muted-foreground">
-                            카테고리: {categoryLabels[slot.category]}
+                            카테고리: {categoryLabels[group.category as Category] || group.category}
                           </p>
                         )}
                       </div>
                       <div className="flex gap-2">
                         <Button
                           size="sm"
-                          variant="outline"
-                          onClick={() => handleEditSlot(slot)}
-                          data-testid={`button-edit-${slot.id}`}
+                          onClick={() => {
+                            const params = new URLSearchParams();
+                            params.set("project", group.projectName);
+                            if (group.projectLink) params.set("link", group.projectLink);
+                            if (group.category) params.set("category", group.category);
+                            navigate(`/smart-booking?${params.toString()}`);
+                          }}
+                          data-testid={`button-add-reservation-${group.projectName}`}
                         >
-                          <Edit2 className="h-4 w-4" />
+                          <Plus className="h-4 w-4 mr-1" />
+                          추가 예약
                         </Button>
                         <Button
                           size="sm"
-                          variant="destructive"
-                          onClick={() => cancelMutation.mutate(slot.id)}
-                          disabled={cancelMutation.isPending}
-                          data-testid={`button-cancel-${slot.id}`}
+                          variant="outline"
+                          onClick={() => handleCopyProject(group)}
+                          data-testid={`button-copy-${group.projectName}`}
                         >
-                          <X className="h-4 w-4" />
+                          {copiedProject === group.projectName ? (
+                            <>
+                              <Check className="h-4 w-4 mr-1" />
+                              복사됨
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-4 w-4 mr-1" />
+                              복사
+                            </>
+                          )}
                         </Button>
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">추가구좌 신청 내역</CardTitle>
-              <CardDescription>
-                {filteredRequests.length > 0
-                  ? `${filteredRequests.length}개의 신청이 있습니다.`
-                  : "신청 내역이 없습니다."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {filteredRequests.length === 0 ? (
-                <p className="text-center py-8 text-muted-foreground">신청 내역이 없습니다.</p>
-              ) : (
-                <div className="space-y-3">
-                  {filteredRequests.map((req) => (
-                    <div
-                      key={req.id}
-                      className="flex items-center justify-between gap-4 p-3 border rounded-md flex-wrap"
-                      data-testid={`request-item-${req.id}`}
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline">{slotTypeLabels[req.slotType]}</Badge>
-                          {getStatusBadge(req.status)}
-                        </div>
-                        {req.projectLink && (
-                          <p className="text-sm">
-                            <a 
-                              href={req.projectLink} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="text-primary hover:underline"
-                              data-testid={`link-request-project-${req.id}`}
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {group.slots.length > 0 && (
+                      <div className="space-y-2">
+                        <h4 className="text-sm font-medium text-muted-foreground">
+                          예약된 구좌 ({group.slots.length})
+                        </h4>
+                        <div className="space-y-2">
+                          {group.slots.map((slot) => (
+                            <div
+                              key={slot.id}
+                              className="flex items-center justify-between gap-4 p-3 bg-muted/50 rounded-md flex-wrap"
+                              data-testid={`slot-item-${slot.id}`}
                             >
-                              {req.projectLink}
-                            </a>
-                          </p>
-                        )}
-                        {req.desiredDate && (
-                          <p className="text-sm text-muted-foreground">
-                            희망일: {format(new Date(req.desiredDate), "yyyy년 M월 d일", { locale: ko })}
-                          </p>
-                        )}
-                        {req.category && (
-                          <p className="text-sm text-muted-foreground">
-                            카테고리: {categoryLabels[req.category]}
-                          </p>
-                        )}
-                      </div>
-                      {req.status === "pending" && (
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleEditRequest(req)}
-                            data-testid={`button-edit-request-${req.id}`}
-                          >
-                            <Edit2 className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            onClick={() => cancelRequestMutation.mutate(req.id)}
-                            disabled={cancelRequestMutation.isPending}
-                            data-testid={`button-cancel-request-${req.id}`}
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <Badge variant="outline">
+                                  {slotTypeLabels[slot.slotType as SlotType] || slot.slotType}
+                                </Badge>
+                                <span className="text-sm">
+                                  {format(new Date(slot.date), "yyyy년 M월 d일 (E)", { locale: ko })}
+                                </span>
+                              </div>
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => handleEditSlot(slot)}
+                                  data-testid={`button-edit-${slot.id}`}
+                                >
+                                  <Edit2 className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="text-destructive hover:text-destructive"
+                                  onClick={() => cancelMutation.mutate(slot.id)}
+                                  disabled={cancelMutation.isPending}
+                                  data-testid={`button-cancel-${slot.id}`}
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                      </div>
+                    )}
+
+                    {group.requests.length > 0 && (
+                      <div className="space-y-2">
+                        <h4 className="text-sm font-medium text-muted-foreground">
+                          추가구좌 신청 ({group.requests.length})
+                        </h4>
+                        <div className="space-y-2">
+                          {group.requests.map((req) => (
+                            <div
+                              key={req.id}
+                              className="flex items-center justify-between gap-4 p-3 bg-orange-50 dark:bg-orange-950/20 rounded-md flex-wrap"
+                              data-testid={`request-item-${req.id}`}
+                            >
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <Badge variant="outline">
+                                  {slotTypeLabels[req.slotType as SlotType] || req.slotType}
+                                </Badge>
+                                {getStatusBadge(req.status)}
+                                {req.desiredDate && (
+                                  <span className="text-sm text-muted-foreground">
+                                    희망일: {format(new Date(req.desiredDate), "M월 d일", { locale: ko })}
+                                  </span>
+                                )}
+                              </div>
+                              {req.status === "pending" && (
+                                <div className="flex gap-2">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => handleEditRequest(req)}
+                                    data-testid={`button-edit-request-${req.id}`}
+                                  >
+                                    <Edit2 className="h-4 w-4" />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="text-destructive hover:text-destructive"
+                                    onClick={() => cancelRequestMutation.mutate(req.id)}
+                                    disabled={cancelRequestMutation.isPending}
+                                    data-testid={`button-cancel-request-${req.id}`}
+                                  >
+                                    <X className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {group.slots.length === 0 && group.requests.length === 0 && (
+                      <p className="text-sm text-muted-foreground text-center py-4">
+                        예약 내역이 없습니다.
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </>
       ) : (
         <div className="text-center py-12 text-muted-foreground">

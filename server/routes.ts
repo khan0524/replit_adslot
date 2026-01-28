@@ -241,7 +241,7 @@ export async function registerRoutes(
 
   app.post("/api/additional-requests", async (req, res) => {
     try {
-      const parsed = additionalSlotRequestSchema.safeParse(req.body);
+      const parsed = additionalSlotRequestValidationSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.message });
       }
@@ -474,6 +474,8 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to fetch PID info" });
     }
   });
+
+  storage.initializeDefaults().catch(console.error);
 
   return httpServer;
 }
