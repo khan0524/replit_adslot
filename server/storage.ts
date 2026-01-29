@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { eq, and, gte, lte, ilike, desc } from "drizzle-orm";
+import { eq, and, gte, lte, ilike, desc, ne } from "drizzle-orm";
 import { db } from "./db";
 import {
   promoSlots,
@@ -65,7 +65,8 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(promoSlots)
       .where(and(
         gte(promoSlots.date, startDate),
-        lte(promoSlots.date, endDate)
+        lte(promoSlots.date, endDate),
+        ne(promoSlots.slotType, "sns_instagram")
       ));
   }
 
@@ -73,7 +74,8 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(promoSlots)
       .where(and(
         eq(promoSlots.status, "reserved"),
-        ilike(promoSlots.pid, `%${projectName}%`)
+        ilike(promoSlots.pid, `%${projectName}%`),
+        ne(promoSlots.slotType, "sns_instagram")
       ));
   }
 
@@ -116,7 +118,6 @@ export class DatabaseStorage implements IStorage {
       "app_push",
       "coming_soon_list",
       "home_list",
-      "sns_instagram",
       "sns_twitter",
     ];
 

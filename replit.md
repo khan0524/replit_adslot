@@ -73,7 +73,6 @@
 | 앱 푸시 (app_push) | 일요일 제외 매일 1개 |
 | 공개예정 리스트 (coming_soon_list) | 월,수,금 각 2개 |
 | 홈리스트 (home_list) | 금요일만 5개 |
-| SNS 인스타그램 (sns_instagram) | 월~금 각 1개 |
 | SNS 트위터 (sns_twitter) | 월~금 각 1개 |
 
 ## Categories (카테고리)

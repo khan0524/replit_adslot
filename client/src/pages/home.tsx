@@ -23,7 +23,6 @@ const slotTypeColors: Record<SlotType, string> = {
   app_push: "bg-green-500 dark:bg-green-600",
   coming_soon_list: "bg-orange-500 dark:bg-orange-600",
   home_list: "bg-pink-500 dark:bg-pink-600",
-  sns_instagram: "bg-rose-500 dark:bg-rose-600",
   sns_twitter: "bg-sky-500 dark:bg-sky-600",
 };
 
@@ -273,10 +272,10 @@ export default function Home() {
                           {daySlots.slice(0, 4).map((slot) => (
                             <div
                               key={slot.id}
-                              className={`w-2 h-2 rounded-full ${slotTypeColors[slot.slotType]} ${
+                              className={`w-2 h-2 rounded-full ${slotTypeColors[slot.slotType as SlotType] || "bg-gray-400"} ${
                                 slot.status === "reserved" ? "opacity-50" : ""
                               }`}
-                              title={slotTypeLabels[slot.slotType]}
+                              title={slotTypeLabels[slot.slotType as SlotType] || slot.slotType}
                             />
                           ))}
                           {daySlots.length > 4 && (
@@ -332,10 +331,10 @@ export default function Home() {
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <div
-                              className={`w-3 h-3 rounded-full ${slotTypeColors[slot.slotType]}`}
+                              className={`w-3 h-3 rounded-full ${slotTypeColors[slot.slotType as SlotType] || "bg-gray-400"}`}
                             />
                             <CardTitle className="text-base">
-                              {slotTypeLabels[slot.slotType]}
+                              {slotTypeLabels[slot.slotType as SlotType] || slot.slotType}
                               {slot.isAdditional && (
                                 <Badge variant="outline" className="ml-2 text-xs">
                                   추가
@@ -367,7 +366,21 @@ export default function Home() {
                                 </a>
                               </p>
                             )}
-                            {slot.category && <p>카테고리: {categoryLabels[slot.category]}</p>}
+                            {slot.category && <p>카테고리: {categoryLabels[slot.category as Category]}</p>}
+                            {(slot.scheduledOpenDate || slot.fundingStartDate || slot.fundingEndDate) && (
+                              <p className="text-xs flex items-center gap-1">
+                                <CalendarIcon className="h-3 w-3" />
+                                {slot.scheduledOpenDate && `공개예정: ${format(new Date(slot.scheduledOpenDate), "M/d")}`}
+                                {slot.scheduledOpenDate && slot.fundingStartDate && " / "}
+                                {slot.fundingStartDate && `본펀딩: ${format(new Date(slot.fundingStartDate), "M/d")}`}
+                                {slot.fundingEndDate && `~${format(new Date(slot.fundingEndDate), "M/d")}`}
+                              </p>
+                            )}
+                            {slot.requesterId && (
+                              <p className="text-xs">
+                                요청자: {requesters?.find(r => r.id === slot.requesterId)?.name || "-"}
+                              </p>
+                            )}
                           </div>
                         </CardContent>
                       )}
@@ -390,7 +403,7 @@ export default function Home() {
             <DialogDescription>
               {selectedSlot && (
                 <>
-                  {slotTypeLabels[selectedSlot.slotType]} 슬롯을 예약합니다.
+                  {slotTypeLabels[selectedSlot.slotType as SlotType] || selectedSlot.slotType} 슬롯을 예약합니다.
                   <br />
                   날짜: {format(new Date(selectedSlot.date), "yyyy년 M월 d일", { locale: ko })}
                 </>
@@ -498,7 +511,7 @@ export default function Home() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label className="text-muted-foreground">슬롯 유형</Label>
-                  <p className="font-medium">{slotTypeLabels[selectedSlot.slotType]}</p>
+                  <p className="font-medium">{slotTypeLabels[selectedSlot.slotType as SlotType] || selectedSlot.slotType}</p>
                 </div>
                 <div>
                   <Label className="text-muted-foreground">상태</Label>
@@ -533,7 +546,7 @@ export default function Home() {
                     {selectedSlot.category && (
                       <div>
                         <Label className="text-muted-foreground">카테고리</Label>
-                        <p className="font-medium">{categoryLabels[selectedSlot.category]}</p>
+                        <p className="font-medium">{categoryLabels[selectedSlot.category as Category]}</p>
                       </div>
                     )}
                     {selectedSlot.outreachPackage && (
@@ -546,6 +559,29 @@ export default function Home() {
                       <div>
                         <Label className="text-muted-foreground">요금제</Label>
                         <p className="font-medium">{selectedSlot.pricingPlan}</p>
+                      </div>
+                    )}
+                    {selectedSlot.requesterId && (
+                      <div>
+                        <Label className="text-muted-foreground">요청자</Label>
+                        <p className="font-medium">{requesters?.find(r => r.id === selectedSlot.requesterId)?.name || "-"}</p>
+                      </div>
+                    )}
+                    {(selectedSlot.scheduledOpenDate || selectedSlot.fundingStartDate || selectedSlot.fundingEndDate) && (
+                      <div className="col-span-2">
+                        <Label className="text-muted-foreground">프로젝트 일정</Label>
+                        <p className="font-medium">
+                          {selectedSlot.scheduledOpenDate && (
+                            <span>공개예정: {format(new Date(selectedSlot.scheduledOpenDate), "M월 d일", { locale: ko })}</span>
+                          )}
+                          {selectedSlot.scheduledOpenDate && selectedSlot.fundingStartDate && <span> / </span>}
+                          {selectedSlot.fundingStartDate && (
+                            <span>본펀딩: {format(new Date(selectedSlot.fundingStartDate), "M월 d일", { locale: ko })}</span>
+                          )}
+                          {selectedSlot.fundingEndDate && (
+                            <span>~{format(new Date(selectedSlot.fundingEndDate), "M월 d일", { locale: ko })}</span>
+                          )}
+                        </p>
                       </div>
                     )}
                   </>

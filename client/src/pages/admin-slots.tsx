@@ -304,6 +304,7 @@ export default function AdminSlotsPage() {
                     <TableHead className="w-[100px]">날짜</TableHead>
                     <TableHead className="w-[130px]">슬롯 유형</TableHead>
                     <TableHead>프로젝트</TableHead>
+                    <TableHead className="w-[180px]">프로젝트 일정</TableHead>
                     <TableHead className="w-[100px]">카테고리</TableHead>
                     <TableHead className="w-[80px]">요청자</TableHead>
                     <TableHead className="w-[80px]">담당자</TableHead>
@@ -318,7 +319,7 @@ export default function AdminSlotsPage() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate">{slotTypeLabels[slot.slotType as SlotType]}</span>
+                          <span className="truncate">{slotTypeLabels[slot.slotType as SlotType] || slot.slotType}</span>
                           {slot.isAdditional && (
                             <Badge variant="outline" className="text-xs shrink-0">추가</Badge>
                           )}
@@ -348,6 +349,29 @@ export default function AdminSlotsPage() {
                             </a>
                           )}
                         </div>
+                      </TableCell>
+                      <TableCell>
+                        {(slot.scheduledOpenDate || slot.fundingStartDate || slot.fundingEndDate) ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="text-xs cursor-default">
+                                {slot.scheduledOpenDate && `공개: ${format(new Date(slot.scheduledOpenDate), "M/d", { locale: ko })}`}
+                                {slot.scheduledOpenDate && slot.fundingStartDate && " / "}
+                                {slot.fundingStartDate && `${format(new Date(slot.fundingStartDate), "M/d", { locale: ko })}`}
+                                {slot.fundingEndDate && `~${format(new Date(slot.fundingEndDate), "M/d", { locale: ko })}`}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <div className="text-xs space-y-1">
+                                {slot.scheduledOpenDate && <p>공개예정: {format(new Date(slot.scheduledOpenDate), "yyyy년 M월 d일", { locale: ko })}</p>}
+                                {slot.fundingStartDate && <p>본펀딩 시작: {format(new Date(slot.fundingStartDate), "yyyy년 M월 d일", { locale: ko })}</p>}
+                                {slot.fundingEndDate && <p>펀딩 마감: {format(new Date(slot.fundingEndDate), "yyyy년 M월 d일", { locale: ko })}</p>}
+                              </div>
+                            </TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">-</span>
+                        )}
                       </TableCell>
                       <TableCell>
                         {slot.category ? (

@@ -30,7 +30,6 @@ const slotTypeColors: Record<SlotType, string> = {
   app_push: "bg-green-500 dark:bg-green-600",           // 앱 푸시
   coming_soon_list: "bg-orange-500 dark:bg-orange-600", // 공개예정 리스트
   home_list: "bg-pink-500 dark:bg-pink-600",            // 홈리스트
-  sns_instagram: "bg-rose-500 dark:bg-rose-600",        // SNS 인스타그램
   sns_twitter: "bg-sky-500 dark:bg-sky-600",            // SNS 트위터
 };
 ```

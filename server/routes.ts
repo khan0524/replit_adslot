@@ -178,7 +178,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Can only modify reserved slots" });
       }
 
-      if (slotType && !["weekly_main_promo", "app_main_popup", "app_push", "coming_soon_list", "home_list", "sns_instagram", "sns_twitter"].includes(slotType)) {
+      if (slotType && !["weekly_main_promo", "app_main_popup", "app_push", "coming_soon_list", "home_list", "sns_twitter"].includes(slotType)) {
         return res.status(400).json({ error: "Invalid slot type" });
       }
 
@@ -331,7 +331,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Can only modify pending requests" });
       }
 
-      const validSlotTypes = ["weekly_main_promo", "app_main_popup", "app_push", "coming_soon_list", "home_list", "sns_instagram", "sns_twitter"];
+      const validSlotTypes = ["weekly_main_promo", "app_main_popup", "app_push", "coming_soon_list", "home_list", "sns_twitter"];
       if (slotType && !validSlotTypes.includes(slotType)) {
         return res.status(400).json({ error: "Invalid slot type" });
       }

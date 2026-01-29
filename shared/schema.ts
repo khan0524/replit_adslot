@@ -9,7 +9,6 @@ export const slotTypes = [
   "app_push",             // 앱 푸시
   "coming_soon_list",     // 공개예정 리스트
   "home_list",            // 홈리스트
-  "sns_instagram",        // SNS 인스타그램
   "sns_twitter",          // SNS 트위터
 ] as const;
 
@@ -21,7 +20,6 @@ export const slotTypeLabels: Record<SlotType, string> = {
   app_push: "앱 푸시",
   coming_soon_list: "공개예정 리스트",
   home_list: "홈리스트",
-  sns_instagram: "SNS 인스타그램",
   sns_twitter: "SNS 트위터",
 };
 
@@ -81,7 +79,6 @@ export function getSlotPolicy(slotType: SlotType, dayOfWeek: number): number {
     case "home_list":
       if (dayOfWeek === 5) return 5;
       return 0;
-    case "sns_instagram":
     case "sns_twitter":
       if (dayOfWeek >= 1 && dayOfWeek <= 5) return 1;
       return 0;
