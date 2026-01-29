@@ -333,6 +333,10 @@ export default function ProjectSearchPage() {
                             params.set("project", group.projectName);
                             if (group.projectLink) params.set("link", group.projectLink);
                             if (group.category) params.set("category", group.category);
+                            const slotWithDates = group.slots.find(s => s.scheduledOpenDate || s.fundingStartDate);
+                            if (slotWithDates?.scheduledOpenDate) params.set("comingSoon", slotWithDates.scheduledOpenDate);
+                            if (slotWithDates?.fundingStartDate) params.set("fundingStart", slotWithDates.fundingStartDate);
+                            if (slotWithDates?.fundingEndDate) params.set("fundingEnd", slotWithDates.fundingEndDate);
                             navigate(`/smart-booking?${params.toString()}`);
                           }}
                           data-testid={`button-add-reservation-${group.projectName}`}

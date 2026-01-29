@@ -80,12 +80,24 @@ export default function SmartBookingPage() {
     const projectParam = params.get("project");
     const linkParam = params.get("link");
     const categoryParam = params.get("category");
+    const comingSoonParam = params.get("comingSoon");
+    const fundingStartParam = params.get("fundingStart");
+    const fundingEndParam = params.get("fundingEnd");
     
     if (projectParam) {
       setProjectName(projectParam);
       if (linkParam) setProjectLink(linkParam);
       if (categoryParam && categories.includes(categoryParam as Category)) {
         setCategory(categoryParam as Category);
+      }
+      if (comingSoonParam) {
+        setComingSoonDate(new Date(comingSoonParam));
+      }
+      if (fundingStartParam) {
+        setFundingStartDate(new Date(fundingStartParam));
+      }
+      if (fundingEndParam) {
+        setFundingEndDate(new Date(fundingEndParam));
       }
       setUrlParamsLoaded(true);
     }
