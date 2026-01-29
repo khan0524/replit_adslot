@@ -605,6 +605,18 @@ export default function SmartBookingPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="bg-muted/50 rounded-md p-3 text-sm flex flex-wrap gap-x-4 gap-y-1">
+              <span className="font-medium text-foreground">프로젝트 일정:</span>
+              {comingSoonDate && (
+                <span className="text-muted-foreground">공개예정 {format(comingSoonDate, "M/d")}</span>
+              )}
+              {fundingStartDate && (
+                <span className="text-muted-foreground">
+                  본펀딩 {format(fundingStartDate, "M/d")}
+                  {fundingEndDate && `~${format(fundingEndDate, "M/d")}`}
+                </span>
+              )}
+            </div>
             {activeEditableRecommendations.length === 0 ? (
               <p className="text-center py-8 text-muted-foreground">
                 추천 슬롯을 계산 중입니다...
