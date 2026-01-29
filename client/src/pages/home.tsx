@@ -284,6 +284,21 @@ export default function Home() {
                             </span>
                           )}
                         </div>
+                        {reservedSlots.slice(0, 2).map((slot) => (
+                          <div key={slot.id} className="text-[10px] leading-tight text-muted-foreground truncate">
+                            <span className="font-medium">{slot.pid?.slice(0, 8)}</span>
+                            {(slot.scheduledOpenDate || slot.fundingStartDate) && (
+                              <span className="ml-1 opacity-75">
+                                {slot.scheduledOpenDate && `공${format(new Date(slot.scheduledOpenDate), "M/d")}`}
+                                {slot.fundingStartDate && ` 본${format(new Date(slot.fundingStartDate), "M/d")}`}
+                                {slot.fundingEndDate && `~${format(new Date(slot.fundingEndDate), "M/d")}`}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                        {reservedSlots.length > 2 && (
+                          <div className="text-[10px] text-muted-foreground">+{reservedSlots.length - 2}건</div>
+                        )}
                       </div>
                     )}
                   </div>
