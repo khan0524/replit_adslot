@@ -334,9 +334,13 @@ export default function ProjectSearchPage() {
                             if (group.projectLink) params.set("link", group.projectLink);
                             if (group.category) params.set("category", group.category);
                             const slotWithDates = group.slots.find(s => s.scheduledOpenDate || s.fundingStartDate);
-                            if (slotWithDates?.scheduledOpenDate) params.set("comingSoon", slotWithDates.scheduledOpenDate);
-                            if (slotWithDates?.fundingStartDate) params.set("fundingStart", slotWithDates.fundingStartDate);
-                            if (slotWithDates?.fundingEndDate) params.set("fundingEnd", slotWithDates.fundingEndDate);
+                            const requestWithDates = group.requests.find(r => r.scheduledOpenDate || r.fundingStartDate);
+                            const comingSoon = slotWithDates?.scheduledOpenDate || requestWithDates?.scheduledOpenDate;
+                            const fundingStart = slotWithDates?.fundingStartDate || requestWithDates?.fundingStartDate;
+                            const fundingEnd = slotWithDates?.fundingEndDate || requestWithDates?.fundingEndDate;
+                            if (comingSoon) params.set("comingSoon", comingSoon);
+                            if (fundingStart) params.set("fundingStart", fundingStart);
+                            if (fundingEnd) params.set("fundingEnd", fundingEnd);
                             navigate(`/smart-booking?${params.toString()}`);
                           }}
                           data-testid={`button-add-reservation-${group.projectName}`}
