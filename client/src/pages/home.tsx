@@ -212,12 +212,12 @@ export default function Home() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-7 gap-1 mb-2">
+            <div className="grid grid-cols-7 gap-1 mb-2 sticky top-0 bg-background z-10 border-b pb-2">
               {dayNames.map((day, i) => (
                 <div
                   key={day}
-                  className={`text-center text-sm font-medium py-2 ${
-                    i === 0 ? "text-red-500" : i === 6 ? "text-blue-500" : "text-muted-foreground"
+                  className={`text-center text-sm font-semibold py-2 ${
+                    i === 0 ? "text-red-500" : i === 6 ? "text-blue-500" : "text-foreground"
                   }`}
                 >
                   {day}
