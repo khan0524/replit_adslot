@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format, getDay, isBefore, startOfDay, addDays, startOfMonth, endOfMonth, addMonths } from "date-fns";
 import { ko } from "date-fns/locale";
-import { ClipboardList, CheckCircle, XCircle, Clock, Pencil, CalendarIcon } from "lucide-react";
+import { ClipboardList, CheckCircle, XCircle, Clock, Pencil, CalendarIcon, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { slotTypeLabels, slotTypes, getSlotPolicy, type AdditionalSlotRequest, type SlotType, type PromoSlot } from "@shared/schema";
+import { slotTypeLabels, slotTypes, getSlotPolicy, categoryLabels, type AdditionalSlotRequest, type SlotType, type PromoSlot, type Category } from "@shared/schema";
 import { cn } from "@/lib/utils";
 
 export default function AdminRequestsPage() {
@@ -46,6 +46,23 @@ export default function AdminRequestsPage() {
     if (!slots || !slotType) return 0;
     const dateStr = format(date, "yyyy-MM-dd");
     return slots.filter(s => s.date === dateStr && s.slotType === slotType && s.status === "available").length;
+  };
+
+  const getExistingReservations = (pid: string | null): PromoSlot[] => {
+    if (!slots || !pid) return [];
+    return slots.filter(s => s.status === "reserved" && s.pid === pid);
+  };
+
+  const getCategoryConflicts = (request: AdditionalSlotRequest): PromoSlot[] => {
+    if (!slots || !request.category) return [];
+    const dateStr = request.requestedDate;
+    return slots.filter(s => 
+      s.date === dateStr && 
+      s.slotType === request.slotType && 
+      s.status === "reserved" && 
+      s.category === request.category &&
+      s.pid !== request.pid
+    );
   };
 
   const approveMutation = useMutation({
@@ -116,7 +133,7 @@ export default function AdminRequestsPage() {
 
   const handleOpenEditDialog = (request: AdditionalSlotRequest) => {
     setEditingRequest(request);
-    setEditSlotType(request.slotType);
+    setEditSlotType(request.slotType as SlotType);
     setEditDate(new Date(request.requestedDate));
     setEditDialogOpen(true);
   };
@@ -161,81 +178,147 @@ export default function AdminRequestsPage() {
   const pendingRequests = requests?.filter((r) => r.status === "pending") || [];
   const processedRequests = requests?.filter((r) => r.status !== "pending") || [];
 
-  const renderRequestCard = (request: AdditionalSlotRequest) => (
-    <Card key={request.id} className="hover-elevate" data-testid={`admin-request-card-${request.id}`}>
-      <CardContent className="p-4">
-        <div className="flex flex-col gap-4">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-lg">
-                  {request.pid || "프로젝트 미지정"}
-                </span>
-                {getStatusBadge(request.status)}
+  const renderRequestCard = (request: AdditionalSlotRequest) => {
+    const existingReservations = getExistingReservations(request.pid);
+    const categoryConflicts = getCategoryConflicts(request);
+    const slotTypeLabel = (request.slotType as SlotType) in slotTypeLabels 
+      ? slotTypeLabels[request.slotType as SlotType] 
+      : request.slotType;
+    const categoryLabel = request.category && (request.category as Category) in categoryLabels
+      ? categoryLabels[request.category as Category]
+      : request.category;
+
+    return (
+      <Card key={request.id} className="hover-elevate" data-testid={`admin-request-card-${request.id}`}>
+        <CardContent className="p-4">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-lg">
+                    {request.pid || "프로젝트 미지정"}
+                  </span>
+                  {getStatusBadge(request.status)}
+                </div>
+                {request.projectLink && (
+                  <p className="text-sm">
+                    <a 
+                      href={request.projectLink} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline"
+                      data-testid={`link-request-project-${request.id}`}
+                    >
+                      {request.projectLink}
+                    </a>
+                  </p>
+                )}
+                {categoryLabel && (
+                  <p className="text-sm">
+                    <span className="text-muted-foreground">카테고리:</span>{" "}
+                    {categoryLabel}
+                  </p>
+                )}
+                <p className="text-sm">
+                  <span className="text-muted-foreground">구좌:</span>{" "}
+                  {slotTypeLabel}
+                </p>
+                <p className="text-sm">
+                  <span className="text-muted-foreground">희망일:</span>{" "}
+                  {format(new Date(request.requestedDate), "yyyy년 M월 d일 (E)", { locale: ko })}
+                </p>
+                {request.reason && (
+                  <p className="text-sm">
+                    <span className="text-muted-foreground">사유:</span> {request.reason}
+                  </p>
+                )}
               </div>
-              {request.projectLink && (
-                <p className="text-sm">
-                  <a 
-                    href={request.projectLink} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="text-primary hover:underline"
-                    data-testid={`link-request-project-${request.id}`}
-                  >
-                    {request.projectLink}
-                  </a>
-                </p>
-              )}
-              <p className="text-sm">
-                <span className="text-muted-foreground">구좌:</span>{" "}
-                {slotTypeLabels[request.slotType]}
-              </p>
-              <p className="text-sm">
-                <span className="text-muted-foreground">희망일:</span>{" "}
-                {format(new Date(request.requestedDate), "yyyy년 M월 d일 (E)", { locale: ko })}
-              </p>
-              {request.reason && (
-                <p className="text-sm">
-                  <span className="text-muted-foreground">사유:</span> {request.reason}
-                </p>
-              )}
+              <div className="text-right text-sm text-muted-foreground">
+                <p>신청자: {request.requestedBy}</p>
+                <p>{format(new Date(request.createdAt), "yyyy.MM.dd HH:mm")}</p>
+              </div>
             </div>
-            <div className="text-right text-sm text-muted-foreground">
-              <p>신청자: {request.requestedBy}</p>
-              <p>{format(new Date(request.createdAt), "yyyy.MM.dd HH:mm")}</p>
-            </div>
+
+            {categoryConflicts.length > 0 && request.status === "pending" && (
+              <div 
+                className="bg-orange-50 dark:bg-orange-950 border border-orange-200 dark:border-orange-800 rounded-md p-3"
+                data-testid={`warning-category-conflict-${request.id}`}
+              >
+                <p className="text-sm font-medium text-orange-700 dark:text-orange-300 flex items-center gap-1">
+                  <AlertTriangle className="h-4 w-4" />
+                  카테고리 중복 경고
+                </p>
+                <p className="text-xs text-orange-600 dark:text-orange-400 mt-1">
+                  동일 날짜/구좌에 같은 카테고리({categoryLabel}) 프로젝트가 예약되어 있습니다:
+                </p>
+                <ul className="text-xs text-orange-600 dark:text-orange-400 mt-1 list-disc list-inside">
+                  {categoryConflicts.map(slot => (
+                    <li key={slot.id} data-testid={`conflict-slot-${slot.id}`}>{slot.pid}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {existingReservations.length > 0 && request.status === "pending" && (
+              <div 
+                className="bg-muted/50 rounded-md p-3"
+                data-testid={`existing-reservations-${request.id}`}
+              >
+                <p className="text-sm font-medium text-muted-foreground mb-2">
+                  기존 예약 ({existingReservations.length}건)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {existingReservations.map(slot => {
+                    const existingSlotLabel = (slot.slotType as SlotType) in slotTypeLabels
+                      ? slotTypeLabels[slot.slotType as SlotType]
+                      : slot.slotType;
+                    return (
+                      <Badge 
+                        key={slot.id} 
+                        variant="secondary" 
+                        className="text-xs"
+                        data-testid={`existing-slot-${slot.id}`}
+                      >
+                        {existingSlotLabel} - {format(new Date(slot.date), "M/d (E)", { locale: ko })}
+                      </Badge>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {request.status === "pending" && (
+              <div className="flex gap-2 justify-end">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleOpenEditDialog(request)}
+                  data-testid={`button-edit-${request.id}`}
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => rejectMutation.mutate(request.id)}
+                  disabled={rejectMutation.isPending}
+                  data-testid={`button-reject-${request.id}`}
+                >
+                  거절
+                </Button>
+                <Button
+                  onClick={() => approveMutation.mutate(request.id)}
+                  disabled={approveMutation.isPending}
+                  data-testid={`button-approve-${request.id}`}
+                >
+                  승인 및 슬롯 생성
+                </Button>
+              </div>
+            )}
           </div>
-          {request.status === "pending" && (
-            <div className="flex gap-2 justify-end">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => handleOpenEditDialog(request)}
-                data-testid={`button-edit-${request.id}`}
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => rejectMutation.mutate(request.id)}
-                disabled={rejectMutation.isPending}
-                data-testid={`button-reject-${request.id}`}
-              >
-                거절
-              </Button>
-              <Button
-                onClick={() => approveMutation.mutate(request.id)}
-                disabled={approveMutation.isPending}
-                data-testid={`button-approve-${request.id}`}
-              >
-                승인 및 슬롯 생성
-              </Button>
-            </div>
-          )}
-        </div>
-      </CardContent>
-    </Card>
-  );
+        </CardContent>
+      </Card>
+    );
+  };
 
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6">
