@@ -37,6 +37,9 @@ export default function Home() {
   const [outreachPackage, setOutreachPackage] = useState<OutreachPackage | "">("");
   const [requesterId, setRequesterId] = useState("");
   const [filterType, setFilterType] = useState<SlotType | "all">("all");
+  const [scheduledOpenDate, setScheduledOpenDate] = useState("");
+  const [fundingStartDate, setFundingStartDate] = useState("");
+  const [fundingEndDate, setFundingEndDate] = useState("");
   const { toast } = useToast();
 
   const monthStart = startOfMonth(currentMonth);
@@ -61,6 +64,9 @@ export default function Home() {
       category?: Category;
       outreachPackage?: OutreachPackage;
       requesterId?: string;
+      scheduledOpenDate?: string;
+      fundingStartDate?: string;
+      fundingEndDate?: string;
     }) => {
       return apiRequest("POST", "/api/slots/reserve", data);
     },
@@ -114,6 +120,9 @@ export default function Home() {
     setCategory("");
     setOutreachPackage("");
     setRequesterId("");
+    setScheduledOpenDate("");
+    setFundingStartDate("");
+    setFundingEndDate("");
   };
 
   const days = useMemo(() => {
@@ -142,6 +151,9 @@ export default function Home() {
       category: category || undefined,
       outreachPackage: outreachPackage || undefined,
       requesterId: requesterId || undefined,
+      scheduledOpenDate: scheduledOpenDate || undefined,
+      fundingStartDate: fundingStartDate || undefined,
+      fundingEndDate: fundingEndDate || undefined,
     });
   };
 
@@ -495,6 +507,42 @@ export default function Home() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t">
+              <Label className="text-sm font-medium">프로젝트 일정</Label>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor="scheduledOpenDate" className="text-xs text-muted-foreground">공개예정일</Label>
+                  <Input
+                    id="scheduledOpenDate"
+                    type="date"
+                    value={scheduledOpenDate}
+                    onChange={(e) => setScheduledOpenDate(e.target.value)}
+                    data-testid="input-scheduled-open-date"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="fundingStartDate" className="text-xs text-muted-foreground">본펀딩 시작일</Label>
+                  <Input
+                    id="fundingStartDate"
+                    type="date"
+                    value={fundingStartDate}
+                    onChange={(e) => setFundingStartDate(e.target.value)}
+                    data-testid="input-funding-start-date"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="fundingEndDate" className="text-xs text-muted-foreground">펀딩 종료일</Label>
+                  <Input
+                    id="fundingEndDate"
+                    type="date"
+                    value={fundingEndDate}
+                    onChange={(e) => setFundingEndDate(e.target.value)}
+                    data-testid="input-funding-end-date"
+                  />
+                </div>
+              </div>
             </div>
           </div>
           <DialogFooter>

@@ -174,6 +174,9 @@ export const reservationRequestSchema = z.object({
   category: z.enum(categories).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),
+  scheduledOpenDate: z.string().optional(),
+  fundingStartDate: z.string().optional(),
+  fundingEndDate: z.string().optional(),
 });
 
 export type ReservationRequestInput = z.infer<typeof reservationRequestSchema>;
