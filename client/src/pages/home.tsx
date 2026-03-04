@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, addMonths, subMonths, getDay } from "date-fns";
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, addMonths, subMonths, getDay, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { sanitizeUrl } from "@/lib/utils";
 import type { PromoSlot, SlotType, Category, OutreachPackage, Requester } from "@shared/schema";
 import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages } from "@shared/schema";
 
@@ -301,9 +302,9 @@ export default function Home() {
                             <span className="font-medium">{slot.pid?.slice(0, 8)}</span>
                             {(slot.scheduledOpenDate || slot.fundingStartDate) && (
                               <span className="ml-1 opacity-75">
-                                {slot.scheduledOpenDate && `공${format(new Date(slot.scheduledOpenDate), "M/d")}`}
-                                {slot.fundingStartDate && ` 본${format(new Date(slot.fundingStartDate), "M/d")}`}
-                                {slot.fundingEndDate && `~${format(new Date(slot.fundingEndDate), "M/d")}`}
+                                {slot.scheduledOpenDate && `공${format(parseISO(slot.scheduledOpenDate), "M/d")}`}
+                                {slot.fundingStartDate && ` 본${format(parseISO(slot.fundingStartDate), "M/d")}`}
+                                {slot.fundingEndDate && `~${format(parseISO(slot.fundingEndDate), "M/d")}`}
                               </span>
                             )}
                           </div>
@@ -383,8 +384,8 @@ export default function Home() {
                             {slot.projectLink && (
                               <p>
                                 <a 
-                                  href={slot.projectLink} 
-                                  target="_blank" 
+                                  href={sanitizeUrl(slot.projectLink)}
+                                  target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-primary hover:underline"
                                   data-testid={`link-slot-project-${slot.id}`}
@@ -397,10 +398,10 @@ export default function Home() {
                             {(slot.scheduledOpenDate || slot.fundingStartDate || slot.fundingEndDate) && (
                               <p className="text-xs flex items-center gap-1">
                                 <CalendarIcon className="h-3 w-3" />
-                                {slot.scheduledOpenDate && `공개예정: ${format(new Date(slot.scheduledOpenDate), "M/d")}`}
+                                {slot.scheduledOpenDate && `공개예정: ${format(parseISO(slot.scheduledOpenDate), "M/d")}`}
                                 {slot.scheduledOpenDate && slot.fundingStartDate && " / "}
-                                {slot.fundingStartDate && `본펀딩: ${format(new Date(slot.fundingStartDate), "M/d")}`}
-                                {slot.fundingEndDate && `~${format(new Date(slot.fundingEndDate), "M/d")}`}
+                                {slot.fundingStartDate && `본펀딩: ${format(parseISO(slot.fundingStartDate), "M/d")}`}
+                                {slot.fundingEndDate && `~${format(parseISO(slot.fundingEndDate), "M/d")}`}
                               </p>
                             )}
                             {slot.requesterId && (
@@ -432,7 +433,7 @@ export default function Home() {
                 <>
                   {slotTypeLabels[selectedSlot.slotType as SlotType] || selectedSlot.slotType} 슬롯을 예약합니다.
                   <br />
-                  날짜: {format(new Date(selectedSlot.date), "yyyy년 M월 d일", { locale: ko })}
+                  날짜: {format(parseISO(selectedSlot.date), "yyyy년 M월 d일", { locale: ko })}
                 </>
               )}
             </DialogDescription>
@@ -595,8 +596,8 @@ export default function Home() {
                         <Label className="text-muted-foreground">프로젝트 링크</Label>
                         <p className="font-medium">
                           <a 
-                            href={selectedSlot.projectLink} 
-                            target="_blank" 
+                            href={sanitizeUrl(selectedSlot.projectLink)}
+                            target="_blank"
                             rel="noopener noreferrer"
                             className="text-primary hover:underline"
                             data-testid="link-detail-project"
@@ -635,14 +636,14 @@ export default function Home() {
                         <Label className="text-muted-foreground">프로젝트 일정</Label>
                         <p className="font-medium">
                           {selectedSlot.scheduledOpenDate && (
-                            <span>공개예정: {format(new Date(selectedSlot.scheduledOpenDate), "M월 d일", { locale: ko })}</span>
+                            <span>공개예정: {format(parseISO(selectedSlot.scheduledOpenDate), "M월 d일", { locale: ko })}</span>
                           )}
                           {selectedSlot.scheduledOpenDate && selectedSlot.fundingStartDate && <span> / </span>}
                           {selectedSlot.fundingStartDate && (
-                            <span>본펀딩: {format(new Date(selectedSlot.fundingStartDate), "M월 d일", { locale: ko })}</span>
+                            <span>본펀딩: {format(parseISO(selectedSlot.fundingStartDate), "M월 d일", { locale: ko })}</span>
                           )}
                           {selectedSlot.fundingEndDate && (
-                            <span>~{format(new Date(selectedSlot.fundingEndDate), "M월 d일", { locale: ko })}</span>
+                            <span>~{format(parseISO(selectedSlot.fundingEndDate), "M월 d일", { locale: ko })}</span>
                           )}
                         </p>
                       </div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { format, startOfMonth, endOfMonth, addMonths, subMonths } from "date-fns";
+import { format, startOfMonth, endOfMonth, addMonths, subMonths, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
 import { Settings, ChevronLeft, ChevronRight, Pencil, X, CalendarIcon, ExternalLink, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { cn } from "@/lib/utils";
+import { cn, sanitizeUrl } from "@/lib/utils";
 import { slotTypeLabels, slotTypes, categoryLabels, type PromoSlot, type SlotType, getSlotPolicy, type Category, type Requester, type Manager } from "@shared/schema";
 
 export default function AdminSlotsPage() {
@@ -115,7 +115,7 @@ export default function AdminSlotsPage() {
   const handleEditClick = (slot: PromoSlot) => {
     setSlotToEdit(slot);
     setEditSlotType(slot.slotType as SlotType);
-    setEditDate(new Date(slot.date));
+    setEditDate(parseISO(slot.date));
     setEditDialogOpen(true);
   };
 
@@ -315,7 +315,7 @@ export default function AdminSlotsPage() {
                   {filteredSlots.map((slot) => (
                     <TableRow key={slot.id} data-testid={`slot-row-${slot.id}`}>
                       <TableCell className="font-medium">
-                        {format(new Date(slot.date), "M/d (E)", { locale: ko })}
+                        {format(parseISO(slot.date), "M/d (E)", { locale: ko })}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1.5">
@@ -339,7 +339,7 @@ export default function AdminSlotsPage() {
                           )}
                           {slot.projectLink && (
                             <a 
-                              href={slot.projectLink} 
+                              href={sanitizeUrl(slot.projectLink)}
                               target="_blank" 
                               rel="noopener noreferrer"
                               className="text-primary hover:underline shrink-0"
@@ -355,17 +355,17 @@ export default function AdminSlotsPage() {
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <span className="text-xs cursor-default">
-                                {slot.scheduledOpenDate && `공개: ${format(new Date(slot.scheduledOpenDate), "M/d", { locale: ko })}`}
+                                {slot.scheduledOpenDate && `공개: ${format(parseISO(slot.scheduledOpenDate), "M/d", { locale: ko })}`}
                                 {slot.scheduledOpenDate && slot.fundingStartDate && " / "}
-                                {slot.fundingStartDate && `${format(new Date(slot.fundingStartDate), "M/d", { locale: ko })}`}
-                                {slot.fundingEndDate && `~${format(new Date(slot.fundingEndDate), "M/d", { locale: ko })}`}
+                                {slot.fundingStartDate && `${format(parseISO(slot.fundingStartDate), "M/d", { locale: ko })}`}
+                                {slot.fundingEndDate && `~${format(parseISO(slot.fundingEndDate), "M/d", { locale: ko })}`}
                               </span>
                             </TooltipTrigger>
                             <TooltipContent>
                               <div className="text-xs space-y-1">
-                                {slot.scheduledOpenDate && <p>공개예정: {format(new Date(slot.scheduledOpenDate), "yyyy년 M월 d일", { locale: ko })}</p>}
-                                {slot.fundingStartDate && <p>본펀딩 시작: {format(new Date(slot.fundingStartDate), "yyyy년 M월 d일", { locale: ko })}</p>}
-                                {slot.fundingEndDate && <p>펀딩 마감: {format(new Date(slot.fundingEndDate), "yyyy년 M월 d일", { locale: ko })}</p>}
+                                {slot.scheduledOpenDate && <p>공개예정: {format(parseISO(slot.scheduledOpenDate), "yyyy년 M월 d일", { locale: ko })}</p>}
+                                {slot.fundingStartDate && <p>본펀딩 시작: {format(parseISO(slot.fundingStartDate), "yyyy년 M월 d일", { locale: ko })}</p>}
+                                {slot.fundingEndDate && <p>펀딩 마감: {format(parseISO(slot.fundingEndDate), "yyyy년 M월 d일", { locale: ko })}</p>}
                               </div>
                             </TooltipContent>
                           </Tooltip>
@@ -437,7 +437,7 @@ export default function AdminSlotsPage() {
               </p>
               <p>
                 <span className="text-muted-foreground">날짜:</span>{" "}
-                {format(new Date(slotToCancel.date), "yyyy년 M월 d일", { locale: ko })}
+                {format(parseISO(slotToCancel.date), "yyyy년 M월 d일", { locale: ko })}
               </p>
               {slotToCancel.pid && (
                 <p>

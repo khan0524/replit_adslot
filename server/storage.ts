@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { eq, and, gte, lte, ilike, desc, ne } from "drizzle-orm";
+import { eq, and, gte, lte, ilike, desc } from "drizzle-orm";
 import { db } from "./db";
 import {
   promoSlots,
@@ -33,6 +33,7 @@ export interface IStorage {
   getSlotById(id: string): Promise<PromoSlot | undefined>;
   createSlot(slot: InsertPromoSlot): Promise<PromoSlot>;
   updateSlot(id: string, updates: Partial<PromoSlot>): Promise<PromoSlot | undefined>;
+  reserveSlotAtomically(id: string, updates: Partial<PromoSlot>): Promise<PromoSlot | undefined>;
   deleteSlot(id: string): Promise<boolean>;
   generateSlotsForMonth(yearMonth: string): Promise<PromoSlot[]>;
   
@@ -66,7 +67,6 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         gte(promoSlots.date, startDate),
         lte(promoSlots.date, endDate),
-        ne(promoSlots.slotType, "sns_instagram")
       ));
   }
 
@@ -75,7 +75,6 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         eq(promoSlots.status, "reserved"),
         ilike(promoSlots.pid, `%${projectName}%`),
-        ne(promoSlots.slotType, "sns_instagram")
       ));
   }
 
@@ -101,6 +100,17 @@ export class DatabaseStorage implements IStorage {
     return slot || undefined;
   }
 
+  async reserveSlotAtomically(id: string, updates: Partial<PromoSlot>): Promise<PromoSlot | undefined> {
+    const [slot] = await db.update(promoSlots)
+      .set(updates)
+      .where(and(
+        eq(promoSlots.id, id),
+        eq(promoSlots.status, "available")
+      ))
+      .returning();
+    return slot || undefined;
+  }
+
   async deleteSlot(id: string): Promise<boolean> {
     const result = await db.delete(promoSlots).where(eq(promoSlots.id, id));
     return true;
@@ -121,7 +131,23 @@ export class DatabaseStorage implements IStorage {
       "sns_twitter",
     ];
 
-    const createdSlots: PromoSlot[] = [];
+    // Query all existing slots for the month once
+    const startDateStr = format(monthStart, "yyyy-MM-dd");
+    const endDateStr = format(monthEnd, "yyyy-MM-dd");
+    const existingSlots = await db.select().from(promoSlots)
+      .where(and(
+        gte(promoSlots.date, startDateStr),
+        lte(promoSlots.date, endDateStr),
+      ));
+
+    const existingSet = new Set(
+      existingSlots
+        .filter(s => !s.isAdditional)
+        .map(s => `${s.date}|${s.slotType}|${s.slotNumber}`)
+    );
+
+    // Collect all slots to insert
+    const slotsToInsert: Array<{ id: string } & InsertPromoSlot> = [];
 
     for (const day of days) {
       const dateStr = format(day, "yyyy-MM-dd");
@@ -129,26 +155,29 @@ export class DatabaseStorage implements IStorage {
 
       for (const slotType of slotTypesList) {
         const count = getSlotPolicy(slotType, dayOfWeek);
-        
-        for (let i = 1; i <= count; i++) {
-          const existingSlots = await this.getSlots(dateStr, dateStr);
-          const exists = existingSlots.some(
-            (s) => s.slotType === slotType && s.slotNumber === i && !s.isAdditional
-          );
 
-          if (!exists) {
-            const slot = await this.createSlot({
+        for (let i = 1; i <= count; i++) {
+          const key = `${dateStr}|${slotType}|${i}`;
+          if (!existingSet.has(key)) {
+            slotsToInsert.push({
+              id: randomUUID(),
               slotType,
               date: dateStr,
               slotNumber: i,
               isAdditional: false,
               status: "available",
             });
-            createdSlots.push(slot);
           }
         }
       }
     }
+
+    if (slotsToInsert.length === 0) return [];
+
+    // Batch insert all at once
+    const createdSlots = await db.insert(promoSlots)
+      .values(slotsToInsert)
+      .returning();
 
     return createdSlots;
   }

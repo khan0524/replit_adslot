@@ -1,6 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { format, getDay, isBefore, startOfDay, addDays, startOfMonth, endOfMonth, addMonths } from "date-fns";
+import { format, getDay, isBefore, startOfDay, addDays, startOfMonth, endOfMonth, addMonths, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
 import { ClipboardList, CheckCircle, XCircle, Clock, Pencil, CalendarIcon, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { slotTypeLabels, slotTypes, getSlotPolicy, categoryLabels, type AdditionalSlotRequest, type SlotType, type PromoSlot, type Category } from "@shared/schema";
-import { cn } from "@/lib/utils";
+import { cn, sanitizeUrl } from "@/lib/utils";
 
 export default function AdminRequestsPage() {
   const { toast } = useToast();
@@ -27,12 +27,12 @@ export default function AdminRequestsPage() {
 
   const bookableStart = startOfDay(addDays(new Date(), 1));
 
-  const slotsDateRange = useMemo(() => {
+  const [slotsDateRange] = useState(() => {
     const today = new Date();
     const startDate = format(startOfMonth(today), "yyyy-MM-dd");
     const endDate = format(endOfMonth(addMonths(today, 3)), "yyyy-MM-dd");
     return { startDate, endDate };
-  }, []);
+  });
 
   const { data: requests, isLoading } = useQuery<AdditionalSlotRequest[]>({
     queryKey: ["/api/additional-requests/all"],
@@ -72,7 +72,9 @@ export default function AdminRequestsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/additional-requests"] });
       queryClient.invalidateQueries({ queryKey: ["/api/additional-requests/all"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/slots"] });
+      queryClient.invalidateQueries({ predicate: (query) =>
+        typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/api/slots')
+      });
       toast({
         title: "승인 완료",
         description: "추가구좌 신청이 승인되었고, 슬롯이 생성되었습니다.",
@@ -134,7 +136,7 @@ export default function AdminRequestsPage() {
   const handleOpenEditDialog = (request: AdditionalSlotRequest) => {
     setEditingRequest(request);
     setEditSlotType(request.slotType as SlotType);
-    setEditDate(new Date(request.requestedDate));
+    setEditDate(parseISO(request.requestedDate));
     setEditDialogOpen(true);
   };
 
@@ -203,7 +205,7 @@ export default function AdminRequestsPage() {
                 {request.projectLink && (
                   <p className="text-sm">
                     <a 
-                      href={request.projectLink} 
+                      href={sanitizeUrl(request.projectLink)}
                       target="_blank" 
                       rel="noopener noreferrer"
                       className="text-primary hover:underline"
@@ -225,7 +227,7 @@ export default function AdminRequestsPage() {
                 </p>
                 <p className="text-sm">
                   <span className="text-muted-foreground">희망일:</span>{" "}
-                  {format(new Date(request.requestedDate), "yyyy년 M월 d일 (E)", { locale: ko })}
+                  {format(parseISO(request.requestedDate), "yyyy년 M월 d일 (E)", { locale: ko })}
                 </p>
                 {request.reason && (
                   <p className="text-sm">
@@ -235,7 +237,7 @@ export default function AdminRequestsPage() {
               </div>
               <div className="text-right text-sm text-muted-foreground">
                 <p>신청자: {request.requestedBy}</p>
-                <p>{format(new Date(request.createdAt), "yyyy.MM.dd HH:mm")}</p>
+                <p>{format(parseISO(request.createdAt), "yyyy.MM.dd HH:mm")}</p>
               </div>
             </div>
 
@@ -279,7 +281,7 @@ export default function AdminRequestsPage() {
                         className="text-xs"
                         data-testid={`existing-slot-${slot.id}`}
                       >
-                        {existingSlotLabel} - {format(new Date(slot.date), "M/d (E)", { locale: ko })}
+                        {existingSlotLabel} - {format(parseISO(slot.date), "M/d (E)", { locale: ko })}
                       </Badge>
                     );
                   })}

@@ -1,4 +1,4 @@
-import { pgTable, text, varchar, boolean, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, boolean, integer, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -133,7 +133,11 @@ export const promoSlots = pgTable("promo_slots", {
   scheduledOpenDate: text("scheduled_open_date"),
   fundingStartDate: text("funding_start_date"),
   fundingEndDate: text("funding_end_date"),
-});
+}, (table) => [
+  index("idx_promo_slots_date_slot_type").on(table.date, table.slotType),
+  index("idx_promo_slots_status").on(table.status),
+  index("idx_promo_slots_pid").on(table.pid),
+]);
 
 export const insertPromoSlotSchema = createInsertSchema(promoSlots).omit({ id: true });
 export type InsertPromoSlot = z.infer<typeof insertPromoSlotSchema>;
@@ -160,17 +164,36 @@ export const additionalSlotRequests = pgTable("additional_slot_requests", {
   fundingEndDate: text("funding_end_date"),
   teamName: text("team_name"),
   campaignName: text("campaign_name"),
-});
+}, (table) => [
+  index("idx_additional_requests_status").on(table.status),
+  index("idx_additional_requests_created_at").on(table.createdAt),
+]);
 
 export const insertAdditionalSlotRequestSchema = createInsertSchema(additionalSlotRequests).omit({ id: true, createdAt: true, status: true });
 export type InsertAdditionalSlotRequest = z.infer<typeof insertAdditionalSlotRequestSchema>;
 export type AdditionalSlotRequest = typeof additionalSlotRequests.$inferSelect;
 
+// URL safety validation - blocks javascript: protocol and other dangerous schemes
+export function isSafeUrl(url: string): boolean {
+  if (!url) return true;
+  try {
+    const parsed = new URL(url);
+    return ["http:", "https:"].includes(parsed.protocol);
+  } catch {
+    return !url.trim().toLowerCase().startsWith("javascript:");
+  }
+}
+
+const safeUrlString = z.string().refine(
+  (val) => !val || isSafeUrl(val),
+  { message: "Invalid URL. Only http and https URLs are allowed." }
+);
+
 // Reservation Request schema (for API validation)
 export const reservationRequestSchema = z.object({
   slotId: z.string(),
   pid: z.string().optional(),
-  projectLink: z.string().optional(),
+  projectLink: safeUrlString.optional(),
   category: z.enum(categories).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),
@@ -201,7 +224,7 @@ export const additionalSlotRequestValidationSchema = z.object({
   requestedBy: z.string().min(1, "신청자를 입력해주세요"),
   reason: z.string().optional(),
   pid: z.string().optional(),
-  projectLink: z.string().optional(),
+  projectLink: safeUrlString.optional(),
   category: z.enum(categories).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),

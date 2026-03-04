@@ -93,23 +93,15 @@ export async function registerRoutes(
       }
       
       const { slotId, pid, projectLink, category, outreachPackage, requesterId, scheduledOpenDate, fundingStartDate, fundingEndDate } = parsed.data;
-      
-      const slot = await storage.getSlotById(slotId);
-      if (!slot) {
-        return res.status(404).json({ error: "Slot not found" });
-      }
-      
-      if (slot.status !== "available") {
-        return res.status(400).json({ error: "Slot is not available" });
-      }
 
       // Fetch PID info if provided
       let pidInfo = null;
       if (pid) {
         pidInfo = await storage.getPidInfo(pid);
       }
-      
-      const updatedSlot = await storage.updateSlot(slotId, {
+
+      // Atomic reservation: only succeeds if slot is still available
+      const updatedSlot = await storage.reserveSlotAtomically(slotId, {
         status: "reserved",
         reservedAt: new Date().toISOString(),
         pid,
@@ -122,7 +114,11 @@ export async function registerRoutes(
         fundingStartDate: fundingStartDate || pidInfo?.fundingStartDate,
         fundingEndDate: fundingEndDate || pidInfo?.fundingEndDate,
       });
-      
+
+      if (!updatedSlot) {
+        return res.status(409).json({ error: "Slot is no longer available" });
+      }
+
       res.json(updatedSlot);
     } catch (error) {
       console.error("Error reserving slot:", error);
@@ -145,16 +141,20 @@ export async function registerRoutes(
       
       const updatedSlot = await storage.updateSlot(id, {
         status: "available",
-        reservedBy: undefined,
-        reservedAt: undefined,
-        pid: undefined,
-        category: undefined,
-        pricingPlan: undefined,
-        outreachPackage: undefined,
-        requesterId: undefined,
-        scheduledOpenDate: undefined,
-        fundingStartDate: undefined,
-        fundingEndDate: undefined,
+        reservedBy: null,
+        reservedAt: null,
+        pid: null,
+        projectLink: null,
+        campaignName: null,
+        teamName: null,
+        managerId: null,
+        category: null,
+        pricingPlan: null,
+        outreachPackage: null,
+        requesterId: null,
+        scheduledOpenDate: null,
+        fundingStartDate: null,
+        fundingEndDate: null,
       });
       
       res.json(updatedSlot);

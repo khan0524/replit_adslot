@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
 import { Search, Copy, Check, X, Edit2, Calendar as CalendarIcon, Plus, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { cn } from "@/lib/utils";
+import { cn, sanitizeUrl } from "@/lib/utils";
 import {
   PromoSlot,
   AdditionalSlotRequest,
@@ -122,7 +122,7 @@ export default function ProjectSearchPage() {
     setSearchedProject(searchTerm.trim());
   };
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       handleSearch();
     }
@@ -176,7 +176,7 @@ export default function ProjectSearchPage() {
     if (group.slots.length > 0) {
       copyText += "[예약된 구좌]\n";
       group.slots.forEach((slot) => {
-        const dateStr = format(new Date(slot.date), "yyyy년 M월 d일 (E)", { locale: ko });
+        const dateStr = format(parseISO(slot.date), "yyyy년 M월 d일 (E)", { locale: ko });
         copyText += `- ${slotTypeLabels[slot.slotType as SlotType] || slot.slotType} | ${dateStr}\n`;
       });
       copyText += "\n";
@@ -186,8 +186,8 @@ export default function ProjectSearchPage() {
       copyText += "[추가구좌 신청 내역]\n";
       group.requests.forEach((req) => {
         const status = req.status === "pending" ? "대기중" : req.status === "approved" ? "승인" : "거절";
-        const dateStr = req.desiredDate
-          ? format(new Date(req.desiredDate), "yyyy년 M월 d일", { locale: ko })
+        const dateStr = req.requestedDate
+          ? format(parseISO(req.requestedDate), "yyyy년 M월 d일", { locale: ko })
           : "-";
         copyText += `- ${slotTypeLabels[req.slotType as SlotType] || req.slotType} | ${dateStr} | ${status}\n`;
       });
@@ -202,7 +202,7 @@ export default function ProjectSearchPage() {
   const handleEditSlot = (slot: PromoSlot) => {
     setEditingSlot(slot);
     setEditSlotType(slot.slotType as SlotType);
-    setEditDate(new Date(slot.date));
+    setEditDate(parseISO(slot.date));
   };
 
   const handleSaveEdit = () => {
@@ -217,7 +217,7 @@ export default function ProjectSearchPage() {
   const handleEditRequest = (request: AdditionalSlotRequest) => {
     setEditingRequest(request);
     setEditRequestSlotType(request.slotType as SlotType);
-    setEditRequestDate(new Date(request.requestedDate));
+    setEditRequestDate(parseISO(request.requestedDate));
   };
 
   const handleSaveRequestEdit = () => {
@@ -261,7 +261,7 @@ export default function ProjectSearchPage() {
               placeholder="프로젝트 이름 입력"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              onKeyPress={handleKeyPress}
+              onKeyDown={handleKeyDown}
               data-testid="input-project-search"
             />
             <Button onClick={handleSearch} data-testid="button-search">
@@ -310,7 +310,7 @@ export default function ProjectSearchPage() {
                         </CardTitle>
                         {group.projectLink && (
                           <a 
-                            href={group.projectLink} 
+                            href={sanitizeUrl(group.projectLink)}
                             target="_blank" 
                             rel="noopener noreferrer"
                             className="text-sm text-primary hover:underline"
@@ -387,7 +387,7 @@ export default function ProjectSearchPage() {
                                   {slotTypeLabels[slot.slotType as SlotType] || slot.slotType}
                                 </Badge>
                                 <span className="text-sm">
-                                  {format(new Date(slot.date), "yyyy년 M월 d일 (E)", { locale: ko })}
+                                  {format(parseISO(slot.date), "yyyy년 M월 d일 (E)", { locale: ko })}
                                 </span>
                               </div>
                               <div className="flex gap-2">
@@ -433,9 +433,9 @@ export default function ProjectSearchPage() {
                                   {slotTypeLabels[req.slotType as SlotType] || req.slotType}
                                 </Badge>
                                 {getStatusBadge(req.status)}
-                                {req.desiredDate && (
+                                {req.requestedDate && (
                                   <span className="text-sm text-muted-foreground">
-                                    희망일: {format(new Date(req.desiredDate), "M월 d일", { locale: ko })}
+                                    희망일: {format(parseISO(req.requestedDate), "M월 d일", { locale: ko })}
                                   </span>
                                 )}
                               </div>

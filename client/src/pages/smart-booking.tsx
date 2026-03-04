@@ -91,13 +91,13 @@ export default function SmartBookingPage() {
         setCategory(categoryParam as Category);
       }
       if (comingSoonParam) {
-        setComingSoonDate(new Date(comingSoonParam));
+        setComingSoonDate(parseISO(comingSoonParam));
       }
       if (fundingStartParam) {
-        setFundingStartDate(new Date(fundingStartParam));
+        setFundingStartDate(parseISO(fundingStartParam));
       }
       if (fundingEndParam) {
-        setFundingEndDate(new Date(fundingEndParam));
+        setFundingEndDate(parseISO(fundingEndParam));
       }
       setUrlParamsLoaded(true);
     }
