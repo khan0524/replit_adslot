@@ -1,15 +1,18 @@
 import { randomUUID } from "crypto";
 import { eq, and, gte, lte, ilike, desc } from "drizzle-orm";
-import { db } from "./db";
+import { db, pool } from "./db";
 import {
   promoSlots,
   additionalSlotRequests,
+  slotChangeRequests,
   requesters,
   managers,
   type PromoSlot,
   type InsertPromoSlot,
   type AdditionalSlotRequest,
   type InsertAdditionalSlotRequest,
+  type SlotChangeRequest,
+  type InsertSlotChangeRequest,
   type SlotType,
   type Requester,
   type InsertRequester,
@@ -56,8 +59,15 @@ export interface IStorage {
   updateManager(id: string, updates: Partial<Manager>): Promise<Manager | undefined>;
   deleteManager(id: string): Promise<boolean>;
 
+  getSlotChangeRequests(): Promise<SlotChangeRequest[]>;
+  getAllSlotChangeRequests(): Promise<SlotChangeRequest[]>;
+  getSlotChangeRequestById(id: string): Promise<SlotChangeRequest | undefined>;
+  createSlotChangeRequest(request: InsertSlotChangeRequest): Promise<SlotChangeRequest>;
+  updateSlotChangeRequest(id: string, updates: Partial<SlotChangeRequest>): Promise<SlotChangeRequest | undefined>;
+  deleteSlotChangeRequest(id: string): Promise<boolean>;
+
   getPidInfo(pid: string): Promise<PidInfo | null>;
-  
+
   initializeDefaults(): Promise<void>;
 }
 
@@ -287,11 +297,70 @@ export class DatabaseStorage implements IStorage {
     return true;
   }
 
+  async getSlotChangeRequests(): Promise<SlotChangeRequest[]> {
+    return await db.select().from(slotChangeRequests)
+      .where(eq(slotChangeRequests.status, "pending"))
+      .orderBy(desc(slotChangeRequests.createdAt));
+  }
+
+  async getAllSlotChangeRequests(): Promise<SlotChangeRequest[]> {
+    return await db.select().from(slotChangeRequests)
+      .orderBy(desc(slotChangeRequests.createdAt));
+  }
+
+  async getSlotChangeRequestById(id: string): Promise<SlotChangeRequest | undefined> {
+    const [request] = await db.select().from(slotChangeRequests).where(eq(slotChangeRequests.id, id));
+    return request || undefined;
+  }
+
+  async createSlotChangeRequest(insertRequest: InsertSlotChangeRequest): Promise<SlotChangeRequest> {
+    const id = randomUUID();
+    const [request] = await db.insert(slotChangeRequests).values({
+      id,
+      ...insertRequest,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    }).returning();
+    return request;
+  }
+
+  async updateSlotChangeRequest(id: string, updates: Partial<SlotChangeRequest>): Promise<SlotChangeRequest | undefined> {
+    const [request] = await db.update(slotChangeRequests)
+      .set(updates)
+      .where(eq(slotChangeRequests.id, id))
+      .returning();
+    return request || undefined;
+  }
+
+  async deleteSlotChangeRequest(id: string): Promise<boolean> {
+    await db.delete(slotChangeRequests).where(eq(slotChangeRequests.id, id));
+    return true;
+  }
+
   async getPidInfo(pid: string): Promise<PidInfo | null> {
     return null;
   }
 
   async initializeDefaults(): Promise<void> {
+    // Ensure slot_change_requests table exists (safe migration)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS slot_change_requests (
+        id VARCHAR(36) PRIMARY KEY,
+        slot_id VARCHAR(36) NOT NULL,
+        slot_type TEXT NOT NULL,
+        original_date TEXT NOT NULL,
+        desired_date TEXT NOT NULL,
+        reason TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        requested_by TEXT NOT NULL,
+        pid TEXT,
+        campaign_name TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_slot_change_requests_status ON slot_change_requests(status);
+      CREATE INDEX IF NOT EXISTS idx_slot_change_requests_slot_id ON slot_change_requests(slot_id);
+    `);
+
     const existingRequesters = await db.select().from(requesters);
     if (existingRequesters.length === 0) {
       const defaultRequesters = ["한진주", "신장훈", "이도경", "임경은", "박수은"];

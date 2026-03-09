@@ -173,6 +173,39 @@ export const insertAdditionalSlotRequestSchema = createInsertSchema(additionalSl
 export type InsertAdditionalSlotRequest = z.infer<typeof insertAdditionalSlotRequestSchema>;
 export type AdditionalSlotRequest = typeof additionalSlotRequests.$inferSelect;
 
+// Slot Change Requests table (날짜 변경 요청)
+export const slotChangeRequests = pgTable("slot_change_requests", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  slotId: varchar("slot_id", { length: 36 }).notNull(),
+  slotType: text("slot_type").notNull(),
+  originalDate: text("original_date").notNull(),
+  desiredDate: text("desired_date").notNull(),
+  reason: text("reason").default(""),
+  status: text("status").notNull().default("pending"),
+  requestedBy: text("requested_by").notNull(),
+  pid: text("pid"),
+  campaignName: text("campaign_name"),
+  createdAt: text("created_at").notNull(),
+}, (table) => [
+  index("idx_slot_change_requests_status").on(table.status),
+  index("idx_slot_change_requests_slot_id").on(table.slotId),
+]);
+
+export const insertSlotChangeRequestSchema = createInsertSchema(slotChangeRequests).omit({ id: true, createdAt: true, status: true });
+export type InsertSlotChangeRequest = z.infer<typeof insertSlotChangeRequestSchema>;
+export type SlotChangeRequest = typeof slotChangeRequests.$inferSelect;
+
+export const slotChangeRequestValidationSchema = z.object({
+  slotId: z.string().min(1),
+  slotType: z.enum(slotTypes),
+  originalDate: z.string(),
+  desiredDate: z.string(),
+  reason: z.string().optional(),
+  requestedBy: z.string().min(1, "신청자를 입력해주세요"),
+  pid: z.string().optional(),
+  campaignName: z.string().optional(),
+});
+
 // URL safety validation - blocks javascript: protocol and other dangerous schemes
 export function isSafeUrl(url: string): boolean {
   if (!url) return true;

@@ -1,9 +1,9 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, getDay } from "date-fns";
 import { ko } from "date-fns/locale";
-import { Search, Copy, Check, X, Edit2, Calendar as CalendarIcon, Plus, FolderOpen } from "lucide-react";
+import { Search, Copy, Check, X, Edit2, Calendar as CalendarIcon, Plus, FolderOpen, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,11 +15,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn, sanitizeUrl } from "@/lib/utils";
 import {
   PromoSlot,
   AdditionalSlotRequest,
+  SlotChangeRequest,
   slotTypeLabels,
   categoryLabels,
   slotTypes,
@@ -27,7 +29,6 @@ import {
   Category,
   getSlotPolicy,
 } from "@shared/schema";
-import { getDay } from "date-fns";
 
 interface ProjectGroup {
   projectName: string;
@@ -47,6 +48,10 @@ export default function ProjectSearchPage() {
   const [editingRequest, setEditingRequest] = useState<AdditionalSlotRequest | null>(null);
   const [editRequestSlotType, setEditRequestSlotType] = useState<SlotType | "">("");
   const [editRequestDate, setEditRequestDate] = useState<Date | undefined>(undefined);
+  const [changeDateSlot, setChangeDateSlot] = useState<PromoSlot | null>(null);
+  const [changeDesiredDate, setChangeDesiredDate] = useState<Date | undefined>(undefined);
+  const [changeReason, setChangeReason] = useState("");
+  const [changeRequestedBy, setChangeRequestedBy] = useState("");
   const { toast } = useToast();
   const [, navigate] = useLocation();
 
@@ -114,6 +119,32 @@ export default function ProjectSearchPage() {
     },
     onError: () => {
       toast({ title: "수정 실패", description: "신청 수정에 실패했습니다.", variant: "destructive" });
+    },
+  });
+
+  const createChangeRequestMutation = useMutation({
+    mutationFn: async (data: {
+      slotId: string;
+      slotType: SlotType;
+      originalDate: string;
+      desiredDate: string;
+      reason: string;
+      requestedBy: string;
+      pid?: string;
+      campaignName?: string;
+    }) => {
+      return apiRequest("POST", "/api/slot-change-requests", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/slot-change-requests/all"] });
+      setChangeDateSlot(null);
+      setChangeDesiredDate(undefined);
+      setChangeReason("");
+      setChangeRequestedBy("");
+      toast({ title: "요청 완료", description: "날짜 변경 요청이 제출되었습니다." });
+    },
+    onError: () => {
+      toast({ title: "요청 실패", description: "날짜 변경 요청에 실패했습니다.", variant: "destructive" });
     },
   });
 
@@ -226,6 +257,27 @@ export default function ProjectSearchPage() {
       requestId: editingRequest.id,
       slotType: editRequestSlotType as SlotType,
       requestedDate: format(editRequestDate, "yyyy-MM-dd"),
+    });
+  };
+
+  const handleOpenChangeDate = (slot: PromoSlot) => {
+    setChangeDateSlot(slot);
+    setChangeDesiredDate(undefined);
+    setChangeReason("");
+    setChangeRequestedBy("");
+  };
+
+  const handleSubmitChangeRequest = () => {
+    if (!changeDateSlot || !changeDesiredDate || !changeRequestedBy.trim()) return;
+    createChangeRequestMutation.mutate({
+      slotId: changeDateSlot.id,
+      slotType: changeDateSlot.slotType as SlotType,
+      originalDate: changeDateSlot.date,
+      desiredDate: format(changeDesiredDate, "yyyy-MM-dd"),
+      reason: changeReason,
+      requestedBy: changeRequestedBy.trim(),
+      pid: changeDateSlot.pid || undefined,
+      campaignName: changeDateSlot.campaignName || undefined,
     });
   };
 
@@ -394,6 +446,15 @@ export default function ProjectSearchPage() {
                                 <Button
                                   size="sm"
                                   variant="ghost"
+                                  onClick={() => handleOpenChangeDate(slot)}
+                                  title="날짜 변경 요청"
+                                  data-testid={`button-change-date-${slot.id}`}
+                                >
+                                  <CalendarClock className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
                                   onClick={() => handleEditSlot(slot)}
                                   data-testid={`button-edit-${slot.id}`}
                                 >
@@ -547,6 +608,84 @@ export default function ProjectSearchPage() {
               data-testid="button-save-edit"
             >
               {updateSlotMutation.isPending ? "저장 중..." : "저장"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!changeDateSlot} onOpenChange={(open) => !open && setChangeDateSlot(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>날짜 변경 요청</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {changeDateSlot && (
+              <div className="text-sm text-muted-foreground bg-muted/50 rounded-md p-3 space-y-1">
+                <p><span className="font-medium">슬롯:</span> {slotTypeLabels[changeDateSlot.slotType as SlotType]}</p>
+                <p><span className="font-medium">현재 날짜:</span> {format(parseISO(changeDateSlot.date), "yyyy년 M월 d일 (E)", { locale: ko })}</p>
+                {changeDateSlot.pid && <p><span className="font-medium">PID:</span> {changeDateSlot.pid}</p>}
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label>희망 날짜</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn("w-full justify-start text-left font-normal", !changeDesiredDate && "text-muted-foreground")}
+                    data-testid="button-change-desired-date"
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {changeDesiredDate ? format(changeDesiredDate, "yyyy년 M월 d일", { locale: ko }) : "날짜 선택"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={changeDesiredDate}
+                    onSelect={setChangeDesiredDate}
+                    disabled={(date) => {
+                      if (date < new Date()) return true;
+                      if (changeDateSlot) {
+                        return getSlotPolicy(changeDateSlot.slotType as SlotType, getDay(date)) === 0;
+                      }
+                      return false;
+                    }}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="space-y-2">
+              <Label>신청자</Label>
+              <Input
+                placeholder="신청자 이름"
+                value={changeRequestedBy}
+                onChange={(e) => setChangeRequestedBy(e.target.value)}
+                data-testid="input-change-requested-by"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>사유 (선택)</Label>
+              <Textarea
+                placeholder="날짜 변경 사유를 입력하세요"
+                value={changeReason}
+                onChange={(e) => setChangeReason(e.target.value)}
+                rows={3}
+                data-testid="textarea-change-reason"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setChangeDateSlot(null)}>
+              취소
+            </Button>
+            <Button
+              onClick={handleSubmitChangeRequest}
+              disabled={createChangeRequestMutation.isPending || !changeDesiredDate || !changeRequestedBy.trim()}
+              data-testid="button-submit-change-request"
+            >
+              {createChangeRequestMutation.isPending ? "요청 중..." : "변경 요청"}
             </Button>
           </DialogFooter>
         </DialogContent>

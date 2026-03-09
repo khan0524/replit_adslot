@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, Settings, Users, Sparkles, Search } from "lucide-react";
+import { CalendarDays, ClipboardList, Settings, Users, Sparkles, Search, LayoutGrid } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -33,9 +33,14 @@ const teamMenuItems = [
 
 const marketingMenuItems = [
   {
-    title: "추가구좌 관리",
+    title: "요청 관리",
     url: "/admin/requests",
     icon: ClipboardList,
+  },
+  {
+    title: "슬롯 캘린더 관리",
+    url: "/admin/calendar",
+    icon: LayoutGrid,
   },
   {
     title: "슬롯 관리",

@@ -10,6 +10,7 @@ import Home from "@/pages/home";
 import SmartBookingPage from "@/pages/smart-booking";
 import ProjectSearchPage from "@/pages/project-search";
 import AdminRequestsPage from "@/pages/admin-requests";
+import AdminCalendarPage from "@/pages/admin-calendar";
 import AdminSlotsPage from "@/pages/admin-slots";
 import AdminPeoplePage from "@/pages/admin-people";
 import NotFound from "@/pages/not-found";
@@ -21,6 +22,7 @@ function Router() {
       <Route path="/smart-booking" component={SmartBookingPage} />
       <Route path="/project-search" component={ProjectSearchPage} />
       <Route path="/admin/requests" component={AdminRequestsPage} />
+      <Route path="/admin/calendar" component={AdminCalendarPage} />
       <Route path="/admin/slots" component={AdminSlotsPage} />
       <Route path="/admin/people" component={AdminPeoplePage} />
       <Route component={NotFound} />

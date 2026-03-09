@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format, getDay, isBefore, startOfDay, addDays, startOfMonth, endOfMonth, addMonths, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
-import { ClipboardList, CheckCircle, XCircle, Clock, Pencil, CalendarIcon, AlertTriangle } from "lucide-react";
+import { ClipboardList, CheckCircle, XCircle, Clock, Pencil, CalendarIcon, AlertTriangle, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { slotTypeLabels, slotTypes, getSlotPolicy, categoryLabels, type AdditionalSlotRequest, type SlotType, type PromoSlot, type Category } from "@shared/schema";
+import { slotTypeLabels, slotTypes, getSlotPolicy, categoryLabels, type AdditionalSlotRequest, type SlotChangeRequest, type SlotType, type PromoSlot, type Category } from "@shared/schema";
 import { cn, sanitizeUrl } from "@/lib/utils";
 
 export default function AdminRequestsPage() {
@@ -133,6 +133,39 @@ export default function AdminRequestsPage() {
     },
   });
 
+  const { data: changeRequests, isLoading: changeRequestsLoading } = useQuery<SlotChangeRequest[]>({
+    queryKey: ["/api/slot-change-requests/all"],
+  });
+
+  const approveChangeMutation = useMutation({
+    mutationFn: async (requestId: string) => {
+      return apiRequest("POST", `/api/slot-change-requests/${requestId}/approve`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/slot-change-requests/all"] });
+      queryClient.invalidateQueries({
+        predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/slots"),
+      });
+      toast({ title: "승인 완료", description: "날짜 변경이 반영되었습니다." });
+    },
+    onError: () => {
+      toast({ title: "승인 실패", description: "승인 처리에 실패했습니다.", variant: "destructive" });
+    },
+  });
+
+  const rejectChangeMutation = useMutation({
+    mutationFn: async (requestId: string) => {
+      return apiRequest("POST", `/api/slot-change-requests/${requestId}/reject`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/slot-change-requests/all"] });
+      toast({ title: "거절 완료", description: "날짜 변경 요청이 거절되었습니다." });
+    },
+    onError: () => {
+      toast({ title: "거절 실패", description: "거절 처리에 실패했습니다.", variant: "destructive" });
+    },
+  });
+
   const handleOpenEditDialog = (request: AdditionalSlotRequest) => {
     setEditingRequest(request);
     setEditSlotType(request.slotType as SlotType);
@@ -179,6 +212,77 @@ export default function AdminRequestsPage() {
 
   const pendingRequests = requests?.filter((r) => r.status === "pending") || [];
   const processedRequests = requests?.filter((r) => r.status !== "pending") || [];
+  const pendingChangeRequests = changeRequests?.filter((r) => r.status === "pending") || [];
+  const processedChangeRequests = changeRequests?.filter((r) => r.status !== "pending") || [];
+
+  const renderChangeRequestCard = (request: SlotChangeRequest) => {
+    const slotTypeLabel = (request.slotType as SlotType) in slotTypeLabels
+      ? slotTypeLabels[request.slotType as SlotType]
+      : request.slotType;
+
+    return (
+      <Card key={request.id} className="hover-elevate" data-testid={`change-request-card-${request.id}`}>
+        <CardContent className="p-4">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <CalendarClock className="h-4 w-4 text-muted-foreground" />
+                  <span className="font-semibold text-lg">
+                    {request.pid || "프로젝트 미지정"}
+                  </span>
+                  {getStatusBadge(request.status)}
+                </div>
+                {request.campaignName && (
+                  <p className="text-sm text-muted-foreground">{request.campaignName}</p>
+                )}
+                <p className="text-sm">
+                  <span className="text-muted-foreground">구좌:</span> {slotTypeLabel}
+                </p>
+                <p className="text-sm">
+                  <span className="text-muted-foreground">현재 날짜:</span>{" "}
+                  {format(parseISO(request.originalDate), "yyyy년 M월 d일 (E)", { locale: ko })}
+                </p>
+                <p className="text-sm font-medium">
+                  <span className="text-muted-foreground font-normal">희망 날짜:</span>{" "}
+                  {format(parseISO(request.desiredDate), "yyyy년 M월 d일 (E)", { locale: ko })}
+                </p>
+                {request.reason && (
+                  <p className="text-sm">
+                    <span className="text-muted-foreground">사유:</span> {request.reason}
+                  </p>
+                )}
+              </div>
+              <div className="text-right text-sm text-muted-foreground">
+                <p>신청자: {request.requestedBy}</p>
+                <p>{format(parseISO(request.createdAt), "yyyy.MM.dd HH:mm")}</p>
+              </div>
+            </div>
+
+            {request.status === "pending" && (
+              <div className="flex gap-2 justify-end">
+                <Button
+                  variant="outline"
+                  onClick={() => rejectChangeMutation.mutate(request.id)}
+                  disabled={rejectChangeMutation.isPending}
+                  data-testid={`button-reject-change-${request.id}`}
+                >
+                  거절
+                </Button>
+                <Button
+                  onClick={() => approveChangeMutation.mutate(request.id)}
+                  disabled={approveChangeMutation.isPending}
+                  data-testid={`button-approve-change-${request.id}`}
+                >
+                  승인 및 날짜 변경
+                </Button>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
 
   const renderRequestCard = (request: AdditionalSlotRequest) => {
     const existingReservations = getExistingReservations(request.pid);
@@ -327,23 +431,30 @@ export default function AdminRequestsPage() {
       <div>
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <ClipboardList className="h-6 w-6" />
-          추가구좌 관리
+          요청 관리
         </h1>
         <p className="text-muted-foreground">
-          팀에서 신청한 추가구좌를 검토하고 승인/거절할 수 있습니다.
+          팀에서 신청한 추가구좌 및 날짜 변경 요청을 검토하고 승인/거절할 수 있습니다.
         </p>
       </div>
 
-      <Tabs defaultValue="pending" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="pending" data-testid="tab-pending">
-            대기중 ({pendingRequests.length})
+      <Tabs defaultValue="additional-pending" className="w-full">
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="additional-pending" data-testid="tab-pending">
+            추가구좌 대기 ({pendingRequests.length})
           </TabsTrigger>
-          <TabsTrigger value="processed" data-testid="tab-processed">
-            처리됨 ({processedRequests.length})
+          <TabsTrigger value="additional-processed" data-testid="tab-processed">
+            추가구좌 처리됨 ({processedRequests.length})
+          </TabsTrigger>
+          <TabsTrigger value="change-pending" data-testid="tab-change-pending">
+            날짜변경 대기 ({pendingChangeRequests.length})
+          </TabsTrigger>
+          <TabsTrigger value="change-processed" data-testid="tab-change-processed">
+            날짜변경 처리됨 ({processedChangeRequests.length})
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="pending" className="mt-4">
+
+        <TabsContent value="additional-pending" className="mt-4">
           {isLoading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
@@ -353,7 +464,7 @@ export default function AdminRequestsPage() {
           ) : pendingRequests.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-muted-foreground">
-                처리 대기 중인 신청이 없습니다.
+                처리 대기 중인 추가구좌 신청이 없습니다.
               </CardContent>
             </Card>
           ) : (
@@ -362,7 +473,8 @@ export default function AdminRequestsPage() {
             </div>
           )}
         </TabsContent>
-        <TabsContent value="processed" className="mt-4">
+
+        <TabsContent value="additional-processed" className="mt-4">
           {isLoading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
@@ -372,12 +484,52 @@ export default function AdminRequestsPage() {
           ) : processedRequests.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-muted-foreground">
-                처리된 신청이 없습니다.
+                처리된 추가구좌 신청이 없습니다.
               </CardContent>
             </Card>
           ) : (
             <div className="space-y-4">
               {processedRequests.map(renderRequestCard)}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="change-pending" className="mt-4">
+          {changeRequestsLoading ? (
+            <div className="space-y-4">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-24 w-full" />
+              ))}
+            </div>
+          ) : pendingChangeRequests.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center text-muted-foreground">
+                처리 대기 중인 날짜 변경 요청이 없습니다.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {pendingChangeRequests.map(renderChangeRequestCard)}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="change-processed" className="mt-4">
+          {changeRequestsLoading ? (
+            <div className="space-y-4">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-24 w-full" />
+              ))}
+            </div>
+          ) : processedChangeRequests.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center text-muted-foreground">
+                처리된 날짜 변경 요청이 없습니다.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {processedChangeRequests.map(renderChangeRequestCard)}
             </div>
           )}
         </TabsContent>

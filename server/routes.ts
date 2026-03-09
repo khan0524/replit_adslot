@@ -4,9 +4,11 @@ import { storage } from "./storage";
 import {
   reservationRequestSchema,
   additionalSlotRequestValidationSchema,
+  slotChangeRequestValidationSchema,
   insertPromoSlotSchema,
   insertRequesterSchema,
   insertManagerSchema,
+  slotTypes,
 } from "@shared/schema";
 import { startOfMonth, endOfMonth, format, parseISO } from "date-fns";
 
@@ -450,6 +452,146 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error deleting manager:", error);
       res.status(500).json({ error: "Failed to delete manager" });
+    }
+  });
+
+  // Admin: direct additional slot creation (추가구좌 직접 생성)
+  app.post("/api/slots/additional", async (req, res) => {
+    try {
+      const { slotType, date } = req.body;
+
+      if (!slotType || !slotTypes.includes(slotType)) {
+        return res.status(400).json({ error: "Invalid slot type" });
+      }
+
+      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return res.status(400).json({ error: "Invalid date format (YYYY-MM-DD)" });
+      }
+
+      const existingSlots = await storage.getSlots(date, date);
+      const sameTypeSlots = existingSlots.filter((s) => s.slotType === slotType);
+      const maxSlotNumber = sameTypeSlots.length > 0
+        ? Math.max(...sameTypeSlots.map((s) => s.slotNumber))
+        : 0;
+
+      const newSlot = await storage.createSlot({
+        slotType,
+        date,
+        slotNumber: maxSlotNumber + 1,
+        isAdditional: true,
+        status: "available",
+      });
+
+      res.status(201).json(newSlot);
+    } catch (error) {
+      console.error("Error creating additional slot:", error);
+      res.status(500).json({ error: "Failed to create additional slot" });
+    }
+  });
+
+  // Slot change requests (날짜 변경 요청)
+  app.get("/api/slot-change-requests", async (req, res) => {
+    try {
+      const requests = await storage.getSlotChangeRequests();
+      res.json(requests);
+    } catch (error) {
+      console.error("Error fetching slot change requests:", error);
+      res.status(500).json({ error: "Failed to fetch slot change requests" });
+    }
+  });
+
+  app.get("/api/slot-change-requests/all", async (req, res) => {
+    try {
+      const requests = await storage.getAllSlotChangeRequests();
+      res.json(requests);
+    } catch (error) {
+      console.error("Error fetching all slot change requests:", error);
+      res.status(500).json({ error: "Failed to fetch slot change requests" });
+    }
+  });
+
+  app.post("/api/slot-change-requests", async (req, res) => {
+    try {
+      const parsed = slotChangeRequestValidationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+
+      const slot = await storage.getSlotById(parsed.data.slotId);
+      if (!slot) {
+        return res.status(404).json({ error: "Slot not found" });
+      }
+      if (slot.status !== "reserved") {
+        return res.status(400).json({ error: "Can only request date change for reserved slots" });
+      }
+
+      const request = await storage.createSlotChangeRequest(parsed.data);
+      res.status(201).json(request);
+    } catch (error) {
+      console.error("Error creating slot change request:", error);
+      res.status(500).json({ error: "Failed to create slot change request" });
+    }
+  });
+
+  app.post("/api/slot-change-requests/:id/approve", async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      const request = await storage.getSlotChangeRequestById(id);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      if (request.status !== "pending") {
+        return res.status(400).json({ error: "Request already processed" });
+      }
+
+      await storage.updateSlot(request.slotId, { date: request.desiredDate });
+      await storage.updateSlotChangeRequest(id, { status: "approved" });
+
+      res.json({ request: await storage.getSlotChangeRequestById(id) });
+    } catch (error) {
+      console.error("Error approving slot change request:", error);
+      res.status(500).json({ error: "Failed to approve slot change request" });
+    }
+  });
+
+  app.post("/api/slot-change-requests/:id/reject", async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      const request = await storage.getSlotChangeRequestById(id);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      if (request.status !== "pending") {
+        return res.status(400).json({ error: "Request already processed" });
+      }
+
+      const updatedRequest = await storage.updateSlotChangeRequest(id, { status: "rejected" });
+      res.json(updatedRequest);
+    } catch (error) {
+      console.error("Error rejecting slot change request:", error);
+      res.status(500).json({ error: "Failed to reject slot change request" });
+    }
+  });
+
+  app.delete("/api/slot-change-requests/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      const request = await storage.getSlotChangeRequestById(id);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      if (request.status !== "pending") {
+        return res.status(400).json({ error: "Can only cancel pending requests" });
+      }
+
+      await storage.deleteSlotChangeRequest(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting slot change request:", error);
+      res.status(500).json({ error: "Failed to delete slot change request" });
     }
   });
 
