@@ -51,7 +51,7 @@ export const categoryLabels: Record<Category, string> = {
 };
 
 // Pricing Plans (요금제)
-export const pricingPlans = ["START", "RUN", "BOOST", "MOU"] as const;
+export const pricingPlans = ["START", "RUN", "BOOST"] as const;
 export type PricingPlan = typeof pricingPlans[number];
 
 // Outreach Packages (아웃리치 패키지)
@@ -195,6 +195,7 @@ export const reservationRequestSchema = z.object({
   pid: z.string().optional(),
   projectLink: safeUrlString.optional(),
   category: z.enum(categories).optional(),
+  pricingPlan: z.enum(pricingPlans).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),
   scheduledOpenDate: z.string().optional(),
@@ -226,6 +227,7 @@ export const additionalSlotRequestValidationSchema = z.object({
   pid: z.string().optional(),
   projectLink: safeUrlString.optional(),
   category: z.enum(categories).optional(),
+  pricingPlan: z.enum(pricingPlans).optional(),
   outreachPackage: z.enum(outreachPackages).optional(),
   requesterId: z.string().optional(),
   teamName: z.string().optional(),

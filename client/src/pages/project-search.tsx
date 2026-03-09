@@ -171,6 +171,8 @@ export default function ProjectSearchPage() {
     let copyText = `[프로젝트: ${group.projectName}]\n`;
     if (group.projectLink) copyText += `링크: ${group.projectLink}\n`;
     if (group.category) copyText += `카테고리: ${categoryLabels[group.category as Category] || group.category}\n`;
+    const pricingPlan = group.slots[0]?.pricingPlan || group.requests[0]?.pricingPlan;
+    if (pricingPlan) copyText += `요금제: ${pricingPlan}\n`;
     copyText += "\n";
 
     if (group.slots.length > 0) {
@@ -324,6 +326,11 @@ export default function ProjectSearchPage() {
                             카테고리: {categoryLabels[group.category as Category] || group.category}
                           </p>
                         )}
+                        {(group.slots[0]?.pricingPlan || group.requests[0]?.pricingPlan) && (
+                          <p className="text-sm text-muted-foreground">
+                            요금제: {group.slots[0]?.pricingPlan || group.requests[0]?.pricingPlan}
+                          </p>
+                        )}
                       </div>
                       <div className="flex gap-2">
                         <Button
@@ -333,6 +340,8 @@ export default function ProjectSearchPage() {
                             params.set("project", group.projectName);
                             if (group.projectLink) params.set("link", group.projectLink);
                             if (group.category) params.set("category", group.category);
+                            const pricingPlanVal = group.slots[0]?.pricingPlan || group.requests[0]?.pricingPlan;
+                            if (pricingPlanVal) params.set("pricingPlan", pricingPlanVal);
                             const slotWithDates = group.slots.find(s => s.scheduledOpenDate || s.fundingStartDate);
                             const requestWithDates = group.requests.find(r => r.scheduledOpenDate || r.fundingStartDate);
                             const comingSoon = slotWithDates?.scheduledOpenDate || requestWithDates?.scheduledOpenDate;

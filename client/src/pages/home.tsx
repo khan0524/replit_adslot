@@ -15,8 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { sanitizeUrl } from "@/lib/utils";
-import type { PromoSlot, SlotType, Category, OutreachPackage, Requester } from "@shared/schema";
-import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages } from "@shared/schema";
+import type { PromoSlot, SlotType, Category, OutreachPackage, PricingPlan, Requester } from "@shared/schema";
+import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages, pricingPlans } from "@shared/schema";
 
 const slotTypeColors: Record<SlotType, string> = {
   weekly_main_promo: "bg-blue-500 dark:bg-blue-600",
@@ -35,6 +35,7 @@ export default function Home() {
   const [projectName, setProjectName] = useState("");
   const [projectLink, setProjectLink] = useState("");
   const [category, setCategory] = useState<Category | "">("");
+  const [pricingPlan, setPricingPlan] = useState<PricingPlan | "">("");
   const [outreachPackage, setOutreachPackage] = useState<OutreachPackage | "">("");
   const [requesterId, setRequesterId] = useState("");
   const [filterType, setFilterType] = useState<SlotType | "all">("all");
@@ -63,6 +64,7 @@ export default function Home() {
       pid?: string;
       projectLink?: string;
       category?: Category;
+      pricingPlan?: PricingPlan;
       outreachPackage?: OutreachPackage;
       requesterId?: string;
       scheduledOpenDate?: string;
@@ -119,6 +121,7 @@ export default function Home() {
     setProjectName("");
     setProjectLink("");
     setCategory("");
+    setPricingPlan("");
     setOutreachPackage("");
     setRequesterId("");
     setScheduledOpenDate("");
@@ -150,6 +153,7 @@ export default function Home() {
       pid: projectName || undefined,
       projectLink: projectLink || undefined,
       category: category || undefined,
+      pricingPlan: pricingPlan || undefined,
       outreachPackage: outreachPackage || undefined,
       requesterId: requesterId || undefined,
       scheduledOpenDate: scheduledOpenDate || undefined,
@@ -477,6 +481,24 @@ export default function Home() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-2">
+                <Label>요금제</Label>
+                <Select value={pricingPlan} onValueChange={(v) => setPricingPlan(v as PricingPlan)}>
+                  <SelectTrigger data-testid="select-pricing-plan">
+                    <SelectValue placeholder="요금제 선택" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pricingPlans.map((plan) => (
+                      <SelectItem key={plan} value={plan}>
+                        {plan}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>아웃리치 패키지</Label>
                 <Select value={outreachPackage} onValueChange={(v) => setOutreachPackage(v as OutreachPackage)}>
