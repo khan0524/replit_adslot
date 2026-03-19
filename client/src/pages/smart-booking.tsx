@@ -17,8 +17,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import type { PromoSlot, SlotType, Category, Requester } from "@shared/schema";
-import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages, getSlotPolicy } from "@shared/schema";
+import type { PromoSlot, SlotType, Category, PricingPlan, Requester } from "@shared/schema";
+import { slotTypeLabels, slotTypes, categoryLabels, categories, outreachPackages, pricingPlans, getSlotPolicy } from "@shared/schema";
 
 interface AdditionalSlotRequest {
   id: string;
@@ -65,6 +65,7 @@ export default function SmartBookingPage() {
   const [fundingEndDate, setFundingEndDate] = useState<Date>();
   const [category, setCategory] = useState<Category | "">("");
   const [outreachPackage, setOutreachPackage] = useState("");
+  const [pricingPlan, setPricingPlan] = useState<PricingPlan | "">("");
   const [requesterId, setRequesterId] = useState("");
   const [additionalRequests, setAdditionalRequests] = useState<AdditionalSlotRequest[]>([]);
   const [editableRecommendations, setEditableRecommendations] = useState<EditableRecommendation[]>([]);
@@ -80,15 +81,19 @@ export default function SmartBookingPage() {
     const projectParam = params.get("project");
     const linkParam = params.get("link");
     const categoryParam = params.get("category");
+    const pricingPlanParam = params.get("pricingPlan");
     const comingSoonParam = params.get("comingSoon");
     const fundingStartParam = params.get("fundingStart");
     const fundingEndParam = params.get("fundingEnd");
-    
+
     if (projectParam) {
       setProjectName(projectParam);
       if (linkParam) setProjectLink(linkParam);
       if (categoryParam && categories.includes(categoryParam as Category)) {
         setCategory(categoryParam as Category);
+      }
+      if (pricingPlanParam && pricingPlans.includes(pricingPlanParam as PricingPlan)) {
+        setPricingPlan(pricingPlanParam as PricingPlan);
       }
       if (comingSoonParam) {
         setComingSoonDate(parseISO(comingSoonParam));
@@ -131,7 +136,7 @@ export default function SmartBookingPage() {
   });
 
   const reserveMutation = useMutation({
-    mutationFn: async (data: { slotId: string; pid?: string; projectLink?: string; category?: Category; outreachPackage?: string; requesterId?: string }) => {
+    mutationFn: async (data: { slotId: string; pid?: string; projectLink?: string; category?: Category; pricingPlan?: PricingPlan; outreachPackage?: string; requesterId?: string }) => {
       return apiRequest("POST", "/api/slots/reserve", data);
     },
     onSuccess: () => {
@@ -284,14 +289,15 @@ export default function SmartBookingPage() {
   const validAdditionalRequests = additionalRequests.filter(r => r.slotType && r.date);
 
   const additionalRequestMutation = useMutation({
-    mutationFn: async (data: { 
-      slotType: SlotType; 
-      requestedDate: string; 
+    mutationFn: async (data: {
+      slotType: SlotType;
+      requestedDate: string;
       requestedBy: string;
       reason?: string;
       pid?: string;
       projectLink?: string;
       category?: Category;
+      pricingPlan?: PricingPlan;
       outreachPackage?: string;
       requesterId?: string;
     }) => {
@@ -343,6 +349,7 @@ export default function SmartBookingPage() {
           pid: projectName || undefined,
           projectLink: projectLink || undefined,
           category: category || undefined,
+          pricingPlan: pricingPlan || undefined,
           outreachPackage: outreachPackage || undefined,
           requesterId: requesterId || undefined,
         });
@@ -364,6 +371,7 @@ export default function SmartBookingPage() {
           pid: projectName || undefined,
           projectLink: projectLink || undefined,
           category: category || undefined,
+          pricingPlan: pricingPlan || undefined,
           outreachPackage: outreachPackage || undefined,
           requesterId: requesterId || undefined,
         });
@@ -899,6 +907,19 @@ export default function SmartBookingPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
+                <Label>요금제</Label>
+                <Select value={pricingPlan} onValueChange={(v) => setPricingPlan(v as PricingPlan)}>
+                  <SelectTrigger data-testid="select-smart-pricing-plan">
+                    <SelectValue placeholder="요금제 선택" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pricingPlans.map((plan) => (
+                      <SelectItem key={plan} value={plan}>{plan}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
                 <Label>아웃리치 패키지</Label>
                 <Select value={outreachPackage} onValueChange={setOutreachPackage}>
                   <SelectTrigger data-testid="select-smart-outreach">
@@ -911,6 +932,9 @@ export default function SmartBookingPage() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>요청자</Label>
                 <Select value={requesterId} onValueChange={setRequesterId}>
@@ -1001,7 +1025,7 @@ export default function SmartBookingPage() {
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    const lines = [`[홍보구좌 예약 안내]`, `프로젝트: ${completedBookings.projectName}`, ``];
+                    const lines = [`[홍보구좌 예약 안내]`, `프로젝트: ${completedBookings.projectName}`, ...(pricingPlan ? [`요금제: ${pricingPlan}`] : []), ``];
                     
                     if (completedBookings.reservations.length > 0) {
                       lines.push(`[예약된 슬롯]`);
@@ -1076,6 +1100,7 @@ export default function SmartBookingPage() {
                   setProjectLink("");
                   setCategory("");
                   setOutreachPackage("");
+                  setPricingPlan("");
                   setRequesterId("");
                 }}
                 data-testid="button-new-booking"

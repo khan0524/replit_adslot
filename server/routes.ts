@@ -92,7 +92,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: parsed.error.message });
       }
       
-      const { slotId, pid, projectLink, category, outreachPackage, requesterId, scheduledOpenDate, fundingStartDate, fundingEndDate } = parsed.data;
+      const { slotId, pid, projectLink, category, pricingPlan, outreachPackage, requesterId, scheduledOpenDate, fundingStartDate, fundingEndDate } = parsed.data;
 
       // Fetch PID info if provided
       let pidInfo = null;
@@ -109,7 +109,7 @@ export async function registerRoutes(
         category,
         outreachPackage,
         requesterId,
-        pricingPlan: pidInfo?.pricingPlan,
+        pricingPlan: pricingPlan || pidInfo?.pricingPlan,
         scheduledOpenDate: scheduledOpenDate || pidInfo?.scheduledOpenDate,
         fundingStartDate: fundingStartDate || pidInfo?.fundingStartDate,
         fundingEndDate: fundingEndDate || pidInfo?.fundingEndDate,
@@ -285,6 +285,7 @@ export async function registerRoutes(
         pid: request.pid,
         projectLink: request.projectLink,
         category: request.category,
+        pricingPlan: request.pricingPlan,
         outreachPackage: request.outreachPackage,
         requesterId: request.requesterId,
       });

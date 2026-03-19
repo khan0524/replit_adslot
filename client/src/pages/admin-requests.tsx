@@ -221,6 +221,12 @@ export default function AdminRequestsPage() {
                     {categoryLabel}
                   </p>
                 )}
+                {request.pricingPlan && (
+                  <p className="text-sm">
+                    <span className="text-muted-foreground">요금제:</span>{" "}
+                    {request.pricingPlan}
+                  </p>
+                )}
                 <p className="text-sm">
                   <span className="text-muted-foreground">구좌:</span>{" "}
                   {slotTypeLabel}

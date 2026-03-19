@@ -306,6 +306,7 @@ export default function AdminSlotsPage() {
                     <TableHead>프로젝트</TableHead>
                     <TableHead className="w-[180px]">프로젝트 일정</TableHead>
                     <TableHead className="w-[100px]">카테고리</TableHead>
+                    <TableHead className="w-[80px]">요금제</TableHead>
                     <TableHead className="w-[80px]">요청자</TableHead>
                     <TableHead className="w-[80px]">담당자</TableHead>
                     <TableHead className="w-[80px] text-right">액션</TableHead>
@@ -387,6 +388,7 @@ export default function AdminSlotsPage() {
                           <span>-</span>
                         )}
                       </TableCell>
+                      <TableCell>{slot.pricingPlan || "-"}</TableCell>
                       <TableCell>{getRequesterName(slot.requesterId ?? undefined)}</TableCell>
                       <TableCell>{getManagerName(slot.managerId ?? undefined)}</TableCell>
                       <TableCell className="text-right">
